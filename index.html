@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#5A64A8">
+<title>설아의 31번째 크리스마스 마을 · 초대장</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Jua&family=Single+Day&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cocoa: #5B4636; --cocoa-soft: #8A7262;
+    --paper: #FFFDF6; --kraft: #D3A56C;
+    --red: #E8483C; --green: #3FAE5A; --yellow: #FFCF33; --blue: #3D8FD6;
+    --W: 1000px; --H: 600px; --sh: 4px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #4A5290; }
+  body { font-family: "Gaegu", sans-serif; color: var(--cocoa); -webkit-font-smoothing: antialiased; }
+
+  /* ---------- 3D stage ---------- */
+  .scene {
+    position: fixed; inset: 0; overflow: hidden;
+    perspective: calc(var(--W) * 1.35); perspective-origin: 50% 42%;
+    background: radial-gradient(120% 90% at 50% 45%, #6E78B6 0%, #535C9C 55%, #3E4580 100%);
+    user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .scene.closed { cursor: pointer; }
+  .stage {
+    --a: -180deg; --tilt: 54deg; --s: .42; --rz: -10deg; --ty: 0px; --tz: 0px; --lift: 10px; --shade: 1; --hang: 0;
+    position: absolute; left: 50%; top: 50%;
+    width: var(--W); height: calc(var(--H) * 2);
+    margin-left: calc(var(--W) / -2); margin-top: calc(var(--H) * -1);
+    transform-style: preserve-3d;
+    transform: translateY(var(--ty)) translateZ(var(--tz)) scale(var(--s)) rotateX(var(--tilt)) rotateZ(var(--rz));
+  }
+  .base, .back { position: absolute; left: 0; width: var(--W); height: var(--H); transform-style: preserve-3d; }
+  .base { top: var(--H); }
+  .back { top: 0; transform-origin: 50% 100%; transform: translateZ(var(--lift)) rotateX(var(--a)); }
+  .face { position: absolute; inset: 0; backface-visibility: hidden; overflow: hidden; }
+  .face > svg { width: 100%; height: 100%; display: block; }
+  .back .cover { transform: rotateX(180deg); }
+  .back .inside::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: rgba(15, 12, 35, calc(var(--shade) * .55));
+  }
+  .corr {
+    position: absolute; left: 0; width: 100%; height: 10px;
+    background:
+      linear-gradient(#9C6F42 0 1.4px, transparent 1.4px calc(100% - 1.4px), #9C6F42 calc(100% - 1.4px)),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Cpath d='M0 6.5 C2 6.5 2 1.5 4 1.5 C6 1.5 6 6.5 8 6.5' fill='none' stroke='%239C6F42' stroke-width='1.2'/%3E%3C/svg%3E") 0 0 / 10px 100% repeat-x,
+      #E2BE8C;
+  }
+  .base .corr { top: 100%; transform-origin: top; transform: rotateX(-90deg); }
+  .back .corr { top: 0; transform-origin: top; transform: rotateX(90deg); }
+
+  .piece {
+    position: absolute; transform-origin: 50% 100%; transform-style: preserve-3d;
+    width: calc(var(--H) * var(--w));
+    height: calc(var(--H) * var(--h));
+    top: calc(var(--H) * (var(--d) - var(--h)));
+    left: calc(var(--W) * var(--x) - var(--H) * var(--w) / 2);
+    transform: translateZ(var(--z, 1px)) rotateX(var(--a));
+  }
+  .piece.full { width: var(--W); left: 0; }
+  .piece > svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+  .piece > svg.paper { filter: drop-shadow(0 var(--sh) calc(var(--sh) * 1.6) rgba(70, 42, 40, .32)); }
+  /* pop-out layer: windows, ornaments, boards sit in front of their base board */
+  .piece > svg.front {
+    transform: translateZ(calc(var(--H) * .014));
+    filter: drop-shadow(0 calc(var(--sh) * .6) calc(var(--sh) * .9) rgba(70, 42, 40, .28));
+  }
+  .piece > svg.fx { pointer-events: none; transform: translateZ(calc(var(--H) * .016)); }
+  .piece.mirror > svg.paper { transform: scaleX(-1); }
+  .piece.mirror > svg.front { transform: translateZ(calc(var(--H) * .014)) scaleX(-1); }
+  .piece[data-action] { cursor: pointer; }
+  .tab {
+    position: absolute; height: calc(var(--H) * .02); border-radius: 2px;
+    background: #E2BE8C; transform: translateZ(.8px);
+    box-shadow: inset 0 0 0 1px rgba(156,111,66,.45), 0 1px 2px rgba(0,0,0,.15);
+  }
+
+  .hang { position: absolute; inset: 0 0 40% 0; transform: translateZ(calc(var(--H) * .06)); opacity: var(--hang); pointer-events: none; }
+  .garland { position: absolute; left: 23%; width: 54%; top: 19.5%; transform-origin: 50% 0; will-change: transform; }
+  .stage.opened .garland { animation: sway 5s ease-in-out infinite alternate; }
+  @keyframes sway { from { transform: rotate(-.8deg); } to { transform: rotate(.8deg); } }
+
+  .flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flicker .5s ease-in-out infinite alternate; }
+  .flame.b { animation-duration: .37s; }
+  @keyframes flicker { from { transform: scale(1, 1); } to { transform: scale(.9, 1.12) skewX(3deg); } }
+  .steam { animation: rise 2.8s ease-out infinite; opacity: 0; }
+  .steam.s2 { animation-delay: .9s; } .steam.s3 { animation-delay: 1.8s; }
+  @keyframes rise { 0% { transform: translateY(8px); opacity: 0; } 30% { opacity: .9; } 100% { transform: translateY(-34px); opacity: 0; } }
+  .twinkle { animation: twinkle 1.4s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity: .3; } to { opacity: 1; } }
+
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+
+  /* ---------- warm, milky colour grade (whole screen, above scene + snow, below UI) ---------- */
+  .grade { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+  .grade > div { position: absolute; inset: 0; }
+  .grade .warm {
+    background: linear-gradient(180deg, rgba(255, 196, 150, .18) 0%, rgba(255, 214, 170, .10) 55%, rgba(255, 192, 150, .16) 100%);
+    mix-blend-mode: soft-light;
+  }
+  .grade .milk {
+    background: radial-gradient(130% 100% at 50% 40%, rgba(255, 247, 230, .06) 0%, rgba(255, 238, 212, .035) 60%, rgba(255, 228, 196, .02) 100%);
+  }
+  .grade .light {
+    background:
+      radial-gradient(55% 45% at 28% 6%, rgba(255, 238, 205, .18), transparent 70%),
+      radial-gradient(40% 35% at 78% 4%, rgba(255, 228, 190, .18), transparent 70%);
+    mix-blend-mode: screen;
+  }
+  .grade .vignette {
+    background: radial-gradient(125% 100% at 50% 45%, transparent 55%, rgba(110, 66, 44, .20) 100%);
+    mix-blend-mode: multiply;
+  }
+  body.no-grade .grade { display: none; }
+
+  /* ---------- 2D UI ---------- */
+  .tap-hint {
+    position: fixed; left: 0; right: 0; bottom: 6vh; z-index: 4; text-align: center; pointer-events: none;
+    font-family: "Single Day"; font-size: clamp(22px, 3.4vw, 32px); color: #FFE27A;
+    text-shadow: 0 2px 0 rgba(20,16,50,.55); animation: breathe 1.8s ease-in-out infinite; transition: opacity .5s;
+  }
+  @keyframes breathe { 50% { opacity: .5; transform: translateY(-3px); } }
+  .hidden { opacity: 0 !important; pointer-events: none !important; animation: none !important; }
+
+  .dock {
+    position: fixed; right: max(12px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); z-index: 5;
+    display: flex; gap: 8px; transition: opacity .6s;
+  }
+  .chip {
+    font-family: "Single Day"; font-size: clamp(15px, 2vw, 19px); color: var(--cocoa);
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 14px 6px; border: 0; border-radius: 12px; cursor: pointer;
+    background: var(--paper); box-shadow: 0 4px 0 #C9965D, 0 7px 10px rgba(15,12,40,.35);
+    transform: rotate(var(--r, -1deg));
+  }
+  @media (max-height: 520px) {
+    .dock { top: auto; bottom: max(8px, env(safe-area-inset-bottom)); }
+    body .toast { bottom: auto; top: 8px; }
+  }
+  .chip:active { transform: translateY(3px) rotate(var(--r, -1deg)); box-shadow: 0 1px 0 #C9965D; }
+  .chip svg { width: 18px; height: 18px; }
+  .music-btn {
+    position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); z-index: 5;
+    width: 44px; height: 44px; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+    background: var(--paper); box-shadow: 0 4px 0 #C9965D, 0 7px 10px rgba(15,12,40,.35); transition: opacity .6s;
+  }
+  .music-btn svg { width: 24px; height: 24px; }
+  .music-btn .slash { display: none; }
+  .music-btn.off .slash { display: inline; }
+  .music-btn:not(.off) svg { animation: bob 1.2s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform: translateY(-2px) rotate(-6deg); } }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .toast {
+    position: fixed; bottom: 12px; left: 50%; z-index: 6; transform: translateX(-50%);
+    font-family: "Single Day"; font-size: 20px; color: var(--cocoa);
+    background: var(--paper); padding: 4px 18px; border-radius: 12px; box-shadow: 0 4px 0 #C9965D; transition: opacity .6s;
+  }
+
+  /* ---------- modal: cute fonts ---------- */
+  .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 12px; background: rgba(20, 18, 50, .55); }
+  .modal[hidden] { display: none; }
+  .letter {
+    position: relative; width: min(560px, 94vw); max-height: 92vh; overflow: auto;
+    padding: 26px 26px 22px; transform: rotate(-.6deg); font-size: 19px; font-weight: 700;
+    animation: pop .35s cubic-bezier(.2, 1.4, .4, 1);
+  }
+  @keyframes pop { from { transform: scale(.85) rotate(-3deg); opacity: 0; } }
+  .letter > .bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+  .letter .tape { position: absolute; top: -6px; width: 90px; height: 24px; background: rgba(255,207,51,.85); }
+  .letter h2 { font-family: "Single Day"; font-weight: 400; font-size: 32px; margin: 0; line-height: 1.2; }
+  .letter .sub { margin: 0 0 12px; color: var(--cocoa-soft); font-size: 18px; }
+  .close {
+    position: absolute; top: 10px; right: 12px; width: 38px; height: 38px; border-radius: 50%;
+    border: 0; background: #F58FB0; color: #fff; font: 400 24px "Single Day"; cursor: pointer; box-shadow: 0 3px 0 #C9668A;
+  }
+  .field { margin-bottom: 10px; }
+  .field label, .field .lbl { display: block; font-family: "Single Day"; font-size: 21px; margin-bottom: 2px; }
+  .field input[type=text], .field textarea {
+    width: 100%; font-family: "Gaegu"; font-weight: 700; font-size: 19px; color: var(--cocoa);
+    background: #FFFFFF; border: 2px dashed #D9B98E; border-radius: 12px; padding: 7px 12px;
+  }
+  .field textarea { min-height: 84px; resize: vertical; }
+  .field input:focus, .field textarea:focus { outline: none; border-color: var(--green); border-style: solid; }
+  .count { text-align: right; font-size: 15px; color: var(--cocoa-soft); }
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pills input { position: absolute; opacity: 0; pointer-events: none; }
+  .pills label {
+    font-family: "Single Day"; font-size: 19px; padding: 3px 14px; border-radius: 99px; cursor: pointer;
+    background: #FFF; border: 2px solid #E6D2B5;
+  }
+  .pills input:checked + label { background: #BDE7B8; border-color: var(--green); }
+  .pills input:focus-visible + label { outline: 3px solid var(--yellow); }
+  .err { color: #C8412F; font-weight: 700; min-height: 22px; margin: 2px 0 6px; }
+  .btn {
+    font-family: "Single Day"; font-size: 22px; color: #fff; cursor: pointer;
+    background: var(--red); border: 0; border-radius: 14px; padding: 6px 20px 8px;
+    box-shadow: 0 4px 0 #B33429; display: inline-flex; align-items: center; gap: 6px; text-decoration: none;
+  }
+  .btn.green { background: var(--green); box-shadow: 0 4px 0 #2C7F41; }
+  .btn:active { transform: translateY(3px); box-shadow: 0 1px 0 #B33429; }
+  .letters { margin-top: 16px; border-top: 2px dashed #E6D2B5; padding-top: 10px; }
+  .letters h3 { font-family: "Single Day"; font-weight: 400; font-size: 22px; margin: 0 0 6px; }
+  .note { background: #FFF5D9; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; box-shadow: 0 3px 0 #EAD3A8; transform: rotate(var(--r, 0deg)); }
+  .note b { font-family: "Single Day"; font-weight: 400; font-size: 20px; }
+  .note .badge { font-size: 15px; padding: 0 8px; border-radius: 99px; background: #DDF2D9; margin-left: 6px; }
+  .note p { margin: 2px 0 0; white-space: pre-wrap; word-break: break-word; }
+  .menu-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 6px 0 14px; }
+  .dish { background: #FFF5D9; border-radius: 16px; padding: 12px 10px; text-align: center; box-shadow: 0 4px 0 #EAD3A8; transform: rotate(var(--r, -1deg)); }
+  .dish svg { width: 100px; height: 70px; }
+  .dish strong { display: block; font-family: "Single Day"; font-weight: 400; font-size: 30px; color: var(--red); line-height: 1.1; }
+  .dish span { font-size: 17px; color: var(--cocoa-soft); }
+  .info-row { display: flex; gap: 10px; align-items: baseline; margin: 4px 0; }
+  .info-row b { font-family: "Single Day"; font-weight: 400; font-size: 21px; min-width: 64px; color: var(--green); }
+  .dday { font-family: "Single Day"; font-size: 52px; color: var(--red); line-height: 1; margin: 4px 0 6px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+
+  /* ---------- landscape gate ---------- */
+  .rotate-gate {
+    position: fixed; inset: 0; z-index: 50; display: none;
+    flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px;
+    background: radial-gradient(120% 80% at 50% 40%, #4A5BA0, #232D58); color: #FFF7E3;
+  }
+  .rotate-gate .phone { width: 64px; height: 110px; border: 4px solid var(--yellow); border-radius: 14px; position: relative; animation: turn 2.4s ease-in-out infinite; }
+  .rotate-gate .phone::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 14px; height: 4px; margin-left: -7px; background: var(--yellow); border-radius: 2px; }
+  @keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
+  .rotate-gate strong { font-family: "Single Day"; font-weight: 400; font-size: 30px; color: #FFE27A; }
+  .rotate-gate p { margin: 0; font-size: 19px; line-height: 1.6; }
+  @media (orientation: portrait) and (max-width: 900px), (orientation: portrait) and (pointer: coarse) {
+    .rotate-gate { display: flex; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .flame, .steam, .twinkle, .stage.opened .garland, .tap-hint { animation: none; }
+    .steam { opacity: .6; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- colored paper: fine fibre grain + slightly hand-cut edge -->
+    <filter id="paper" x="-3%" y="-3%" width="106%" height="106%">
+      <feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="4" result="n"/>
+      <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .5 -.18" result="dots"/>
+      <feComposite in="dots" in2="SourceAlpha" operator="in" result="grain"/>
+      <feMerge result="merged"><feMergeNode in="SourceGraphic"/><feMergeNode in="grain"/></feMerge>
+      <feTurbulence type="fractalNoise" baseFrequency=".06" numOctaves="2" seed="11" result="cut"/>
+      <feDisplacementMap in="merged" in2="cut" scale="1.8" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <!-- used sparingly: snow mounds, letter paper, cover label -->
+    <filter id="crumple" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".016 .024" numOctaves="4" seed="3" result="noise"/>
+      <feDiffuseLighting in="noise" surfaceScale="2" lighting-color="#ffffff" result="light">
+        <feDistantLight azimuth="225" elevation="52"/>
+      </feDiffuseLighting>
+      <feComposite in="light" in2="SourceGraphic" operator="arithmetic" k1="1.14" k2="0" k3="0" k4="0" result="lit"/>
+      <feComposite in="lit" in2="SourceAlpha" operator="in"/>
+    </filter>
+    <filter id="crayon" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="8" result="g"/>
+      <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.1" result="mask"/>
+      <feComposite in="SourceGraphic" in2="mask" operator="in" result="speck"/>
+      <feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="2" result="w"/>
+      <feDisplacementMap in="speck" in2="w" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+    <!-- corrugated cardboard: cross-section (edges) and face -->
+    <pattern id="corrEdge" width="4" height="8" patternUnits="userSpaceOnUse">
+      <rect width="4" height="8" fill="#CF9E63"/><path d="M2 0 V8" stroke="#9C6F42" stroke-width="1.3"/>
+    </pattern>
+    <pattern id="corrFace" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="12" height="12" fill="#D3A56C"/><path d="M0 6 H12" stroke="#C3925A" stroke-width="2.5"/>
+    </pattern>
+    <linearGradient id="horizon" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7B98B" stop-opacity="0"/><stop offset=".6" stop-color="#F9C79A" stop-opacity=".55"/><stop offset="1" stop-color="#FFD9B0" stop-opacity=".8"/></linearGradient>
+    <pattern id="ridgeRed" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#E8483C"/><path d="M6 0 V10" stroke="#C23A30" stroke-width="3"/><path d="M2.5 0 V10" stroke="#F47A6C" stroke-width="1.5"/></pattern>
+    <linearGradient id="cupMint" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D2F3E1"/><stop offset=".35" stop-color="#A9E3C5"/><stop offset=".75" stop-color="#79C9A2"/><stop offset="1" stop-color="#58AE86"/></linearGradient>
+    <linearGradient id="coneRed" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF9A8A"/><stop offset=".45" stop-color="#F05A4C"/><stop offset="1" stop-color="#B8352C"/></linearGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#FFE9A3" stop-opacity=".95"/><stop offset="1" stop-color="#FFE9A3" stop-opacity="0"/></radialGradient>
+  </defs>
+</svg>
+
+<div class="scene closed" id="scene" role="button" tabindex="0" aria-label="초대장 카드 열기">
+  <div class="stage" id="stage">
+    <div class="back">
+      <div class="corr"></div>
+      <div class="face inside"><svg id="backdrop" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" data-edge="4,8" aria-hidden="true"></svg></div>
+      <div class="face cover"><svg id="cover" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" data-edge="6,10" aria-hidden="true"></svg></div>
+      <div class="hang"><div class="garland" id="garland"></div></div>
+    </div>
+    <div class="base" id="base">
+      <div class="corr"></div>
+      <div class="face" style="backface-visibility:visible"><svg id="floor" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+    </div>
+  </div>
+</div>
+
+<canvas id="snow" aria-hidden="true"></canvas>
+<div class="grade" aria-hidden="true"><div class="warm"></div><div class="milk"></div><div class="light"></div><div class="vignette"></div></div>
+<div class="tap-hint" id="tapHint">톡! 눌러서 마을 열기</div>
+<div class="toast hidden" id="toast">우체통 · 솥 · 표지판을 눌러보세요!</div>
+
+<nav class="dock hidden" id="dock" aria-label="초대장 메뉴">
+  <button class="chip" type="button" data-action="mail" style="--r:-2deg">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="10.5" y="12" width="3" height="11" fill="#A57A55"/><path d="M3 13 V8 Q3 3 12 3 Q21 3 21 8 V13Z" fill="#E8483C"/></svg>방명록
+  </button>
+  <button class="chip" type="button" data-action="menu" style="--r:1.5deg">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 H21 Q21 19 12 20 Q3 19 3 10Z" fill="#3D4A7A"/><path d="M9 7 q-2 -2 0 -4 M13 7 q-2 -2 0 -4" stroke="#8A7262" stroke-width="1.6" fill="none"/></svg>메뉴
+  </button>
+  <button class="chip" type="button" data-action="info" style="--r:-1deg">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="11" y="4" width="2.4" height="18" fill="#A57A55"/><path d="M3 5 H17 L20 8 L17 11 H3Z" fill="#FFCF33"/></svg>일정
+  </button>
+</nav>
+<button class="music-btn hidden" id="musicBtn" type="button" aria-pressed="false" aria-label="배경음악 켜기">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18 V5 L19 3 V16" fill="none" stroke="#5B4636" stroke-width="2.2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="3" fill="#E8483C"/><circle cx="16.5" cy="16" r="3" fill="#E8483C"/><path class="slash" d="M3 3 L21 21" stroke="#5B4636" stroke-width="2.4" stroke-linecap="round"/></svg>
+</button>
+
+<div class="modal" id="modal" hidden>
+  <div class="letter" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <svg class="bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="98" height="98" rx="2" fill="#FFFDF6" filter="url(#crumple)"/></svg>
+    <span class="tape" style="left:34px; transform:rotate(-6deg)"></span>
+    <button class="close" type="button" id="modalClose" aria-label="닫기">×</button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div class="rotate-gate" role="alertdialog" aria-labelledby="gateTitle">
+  <div class="phone" aria-hidden="true"></div>
+  <strong id="gateTitle">휴대폰을 가로로 돌려주세요</strong>
+  <p>이 초대장은 <b>가로 화면 전용</b>이에요.<br>화면 회전 잠금이 켜져 있다면 꺼주세요.</p>
+</div>
+
+<script>
+(function invitation() {
+  'use strict';
+
+  const EVENT = {
+    title: '설아의 31번째 크리스마스 생일잔치',
+    startUtc: '2026-12-23T09:30:00Z', endUtc: '2026-12-23T12:30:00Z', dateKst: '2026-12-23',
+    dateLabel: '2026년 12월 23일 (수)', timeLabel: '오후 6시 30분', placeUrl: 'https://naver.me/5imGK9yr'
+  };
+  const ATTEND = { yes: '참석해요', no: '못 가요', maybe: '아직 몰라요' };
+  const LIMITS = { name: 20, message: 200 };
+  const SEND_COOLDOWN_MS = 20000;
+  let lastSentAt = 0;
+  /* Supabase: paste the Project URL (https://xxxx.supabase.co) and the anon / publishable key.
+     Both are meant to be public; the table's row-level security decides what visitors may do.
+     Leave empty and letters stay in each visitor's own browser. */
+  const SUPABASE = { url: '', anonKey: '' };
+  const PAPER = { red: '#E8483C', green: '#3FAE5A', lime: '#7CCB6A', yellow: '#FFCF33', blue: '#3D8FD6', sky: '#6FB7E8', pink: '#F58FB0', orange: '#F7894A', purple: '#8E6BD0', white: '#FFFDF6', navy: '#3D4A7A' };
+
+  const stage = document.getElementById('stage');
+  const scene = document.getElementById('scene');
+  const base = document.getElementById('base');
+  const tapHint = document.getElementById('tapHint');
+  const toast = document.getElementById('toast');
+  const dock = document.getElementById('dock');
+  const modal = document.getElementById('modal');
+  const modalBody = document.getElementById('modalBody');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function seeded(seed) {
+    let s = seed >>> 0;
+    return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  const star = (cx, cy, r, attrs = '') => {
+    const pts = [];
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + i * Math.PI / 5;
+      const rr = i % 2 ? r * .45 : r;
+      pts.push(`${(cx + Math.cos(ang) * rr).toFixed(1)},${(cy + Math.sin(ang) * rr).toFixed(1)}`);
+    }
+    return `<polygon points="${pts.join(' ')}" ${attrs}/>`;
+  };
+
+  /* Every shape marked .cb gets a corrugated-cardboard cross-section drawn behind it. */
+  function addCardboardEdges(svg) {
+    const [dx, dy] = (svg.dataset.edge || '2,5').split(',').map(Number);
+    svg.querySelectorAll('.cb').forEach((shape) => {
+      const edge = shape.cloneNode(false);
+      edge.removeAttribute('class');
+      edge.removeAttribute('filter');
+      const hollow = shape.getAttribute('fill') === 'none';
+      edge.setAttribute(hollow ? 'stroke' : 'fill', 'url(#corrEdge)');
+      if (!hollow) edge.removeAttribute('stroke');
+      const tf = shape.getAttribute('transform') || '';
+      edge.setAttribute('transform', `translate(${dx} ${dy}) ${tf}`);
+      shape.parentNode.insertBefore(edge, shape);
+    });
+  }
+
+  /* ---------- piece factory ---------- */
+  function addPiece({ d, h, w, x, z = 1, full = false, action = null, label = '', viewBox, layers, edge = '2,5', mirror = false }) {
+    const piece = document.createElement('div');
+    piece.className = 'piece' + (full ? ' full' : '') + (mirror ? ' mirror' : '');
+    piece.style.cssText = `--d:${d}; --h:${h}; --w:${w}; --x:${x}; --z:${z}px`;
+    if (action) {
+      piece.dataset.action = action;
+      piece.setAttribute('role', 'button');
+      piece.setAttribute('aria-label', label);
+    }
+    const aspect = full ? 'preserveAspectRatio="none"' : '';
+    Object.entries(layers).forEach(([kind, markup]) => {
+      if (!markup) return;
+      piece.insertAdjacentHTML('beforeend',
+        `<svg class="${kind}" viewBox="${viewBox}" ${aspect} data-edge="${edge}" aria-hidden="true"><g>${markup}</g></svg>`);
+    });
+    piece.querySelectorAll('svg').forEach(addCardboardEdges);
+    if (!full) {
+      const tab = document.createElement('div');
+      tab.className = 'tab';
+      tab.style.cssText = `top:calc(var(--H) * ${d}); left:calc(var(--W) * ${x} - var(--H) * ${w} * .3); width:calc(var(--H) * ${w} * .6)`;
+      base.append(tab);
+    }
+    base.append(piece);
+    return piece;
+  }
+
+  /* ---------- scenery markup ---------- */
+  function backdropMarkup() {
+    const rnd = seeded(7);
+    let planks = '';
+    for (let i = 0; i < 7; i++) {
+      const y = i * 130;
+      planks += `<rect x="0" y="${y}" width="1600" height="126" fill="${i % 2 ? '#5F69AC' : '#5862A6'}"/>`;
+    }
+    let strokes = '';
+    for (let i = 0; i < 26; i++) {
+      const y = 20 + rnd() * 620;
+      const x = rnd() * 1500;
+      strokes += `<path d="M${x.toFixed(0)} ${y.toFixed(0)} q60 -6 ${(120 + rnd() * 160).toFixed(0)} 2" />`;
+    }
+    let stars = '';
+    [[260, 150, 26], [520, 80, 18], [1040, 110, 22], [150, 360, 16], [1460, 360, 20], [760, 200, 14], [1250, 520, 14], [380, 520, 12]].forEach(([x, y, r]) => {
+      stars += star(x, y, r, `class="cb" fill="${PAPER.yellow}"`);
+    });
+    return `
+      <g filter="url(#paper)">${planks}</g>
+      <g filter="url(#crayon)" stroke="#8890CC" stroke-width="5" stroke-linecap="round" fill="none" opacity=".55">${strokes}</g>
+      <g filter="url(#paper)">
+        <circle class="cb" cx="1300" cy="190" r="70" fill="#FFE27A"/>
+        ${stars}
+      </g>
+      <g filter="url(#crayon)" fill="#F2C94C"><circle cx="1280" cy="170" r="12"/><circle cx="1324" cy="214" r="9"/><circle cx="1318" cy="160" r="6"/></g>
+      <rect x="0" y="380" width="1600" height="420" fill="url(#horizon)"/>
+      <g filter="url(#crumple)">
+        <path class="cb" d="M0 900 V700 Q200 610 420 680 Q620 740 800 660 Q1000 590 1200 670 Q1420 740 1600 650 V900Z" fill="#F3F5FB"/>
+      </g>`;
+  }
+
+  function coverMarkup() {
+    return `
+      <rect width="1600" height="900" fill="url(#corrFace)"/>
+      <g filter="url(#crumple)"><rect class="cb" x="250" y="130" width="1100" height="640" rx="14" fill="#FFFDF6"/></g>
+      <rect x="230" y="110" width="170" height="44" fill="${PAPER.green}" opacity=".85" transform="rotate(-14 315 132)"/>
+      <rect x="1210" y="740" width="170" height="44" fill="${PAPER.pink}" opacity=".9" transform="rotate(-10 1295 762)"/>
+      <g filter="url(#paper)">
+        <polygon class="cb" points="1230,560 1290,670 1265,670 1310,760 1150,760 1195,670 1170,670" fill="${PAPER.green}"/>
+        ${star(1230, 552, 26, `class="cb" fill="${PAPER.yellow}"`)}
+        <path class="cb" d="M330 650 L410 580 L490 650 V760 H330Z" fill="${PAPER.pink}"/>
+        <path class="cb" d="M318 654 L410 572 L502 654" fill="none" stroke="#FFFDF6" stroke-width="14"/>
+      </g>
+      <g filter="url(#crayon)">
+        <rect x="290" y="170" width="1020" height="560" rx="10" fill="none" stroke="${PAPER.red}" stroke-width="6" stroke-dasharray="22 14"/>
+        <text x="800" y="290" text-anchor="middle" font-family="Gaegu" font-weight="700" font-size="58" fill="${PAPER.red}">HAPPY BIRTHDAY &amp; MERRY CHRISTMAS</text>
+        <text x="800" y="420" text-anchor="middle" font-family="Single Day" font-size="100" fill="#5B4636">설아의 31번째 크리스마스</text>
+        <text x="800" y="520" text-anchor="middle" font-family="Gaegu" font-weight="700" font-size="60" fill="#2C7F41">2026. 12. 23 (수) 오후 6:30</text>
+        <text x="800" y="640" text-anchor="middle" font-family="Single Day" font-size="50" fill="#8A7262">톡! 눌러서 마을을 열어주세요</text>
+      </g>`;
+  }
+
+  function floorMarkup() {
+    let planks = '';
+    for (let i = 0; i < 6; i++) {
+      const y = 330 + i * 95;
+      planks += `<rect class="cb" x="${700 - i * 6}" y="${y}" width="${200 + i * 12}" height="84" rx="6" fill="url(#corrFace)"/>`;
+    }
+    return `
+      <rect width="1600" height="900" fill="#EEF1F8"/>
+      <g filter="url(#paper)"><rect x="0" y="0" width="1600" height="900" fill="#F6F8FC" opacity=".6"/></g>
+      <g filter="url(#paper)">${planks}</g>
+      <g filter="url(#crayon)" stroke="${PAPER.yellow}" stroke-width="12" stroke-linecap="round">
+        ${[0, 1, 2, 3, 4, 5].map((i) => `<path d="M${712 - i * 6} ${372 + i * 95} H${888 + i * 6}"/>`).join('')}
+      </g>`;
+  }
+
+  function farVillageMarkup() {
+    const rnd = seeded(31);
+    const walls = ['#F7B2C6', '#9FD0F0', '#B9A3E3', '#A7DB9A', '#FFE08A', '#F9B48A'];
+    const roofs = [PAPER.red, PAPER.blue, PAPER.purple, PAPER.green, PAPER.orange];
+    let out = '';
+    let x = -20;
+    while (x < 1920) {
+      const w = 70 + rnd() * 50;
+      const h = 70 + rnd() * 70;
+      const top = 250 - h;
+      out += `<rect class="cb" x="${x}" y="${top}" width="${w}" height="${h}" fill="${walls[Math.floor(rnd() * walls.length)]}"/>`;
+      out += `<path class="cb" d="M${x - 8} ${top + 4} L${x + w / 2} ${top - 38} L${x + w + 8} ${top + 4}Z" fill="${roofs[Math.floor(rnd() * roofs.length)]}"/>`;
+      out += `<path d="M${x - 10} ${top + 5} L${x + w / 2} ${top - 42} L${x + w + 10} ${top + 5} Q${x + w} ${top + 10} ${x + w - 6} ${top + 4} L${x + w / 2} ${top - 28} L${x + 6} ${top + 4} Q${x} ${top + 10} ${x - 10} ${top + 5}Z" fill="#FFFDF6"/>`;
+      const cols = w > 95 ? 3 : 2;
+      for (let c = 0; c < cols; c++) {
+        if (rnd() < .25) continue;
+        out += `<rect x="${x + 12 + c * (w - 24) / cols}" y="${top + 20}" width="14" height="16" rx="2" fill="#FFE27A"/>`;
+      }
+      if (rnd() < .45) {
+        const tx = x + w + 6;
+        out += `<path class="cb" d="M${tx} 250 L${tx + 18} 190 L${tx + 36} 250Z" fill="${PAPER.green}"/>`;
+        x += 40;
+      }
+      x += w + 10 + rnd() * 16;
+    }
+    return `<g filter="url(#paper)">${out}</g>
+      <g filter="url(#crumple)"><path d="M0 262 V238 Q240 222 480 236 Q720 248 960 232 Q1200 220 1440 236 Q1680 248 1900 230 V262Z" fill="#F3F5FB"/></g>`;
+  }
+
+  /* ---------- houses: four different 3/4-view paper buildings ---------- */
+  function bulbString(x0, y0, x1, y1, n, sag) {
+    const colors = [PAPER.red, PAPER.yellow, PAPER.blue, PAPER.green, PAPER.pink];
+    const mx = (x0 + x1) / 2;
+    const my = (y0 + y1) / 2 + sag * 2;
+    let out = `<path d="M${x0} ${y0} Q${mx} ${my} ${x1} ${y1}" fill="none" stroke="#2B2B40" stroke-width="1.4"/>`;
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * mx + t * t * x1;
+      const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * my + t * t * y1;
+      out += `<ellipse cx="${x.toFixed(1)}" cy="${(y + 4).toFixed(1)}" rx="3.6" ry="5" fill="${colors[i % colors.length]}" stroke="#2B2B40" stroke-width="1"/>`;
+    }
+    return out;
+  }
+  const snowCap = (d) => `<g filter="url(#crumple)"><path d="${d}" fill="#FFFDF6"/></g>`;
+  const groundSnow = (w, y) => snowCap(`M0 ${y} Q${w * .15} ${y - 14} ${w * .3} ${y - 6} Q${w * .5} ${y - 18} ${w * .7} ${y - 6} Q${w * .85} ${y - 14} ${w} ${y - 4} V${y + 10} H0Z`);
+
+  /* long barn: cream walls, red corrugated roof, gable end turned to the centre */
+  function barnMarkup() {
+    let zig = 'M18 142';
+    for (let i = 0; i < 14; i++) zig += ` l6 -9 6 9`;
+    return {
+      viewBox: '0 0 260 222',
+      paper: `<g filter="url(#paper)">
+          <path class="cb" d="M196 120 L240 104 L240 198 L196 214Z" fill="#E6D1B2"/>
+          <path class="cb" d="M196 120 L218 68 L240 104Z" fill="#E6D1B2"/>
+          <rect class="cb" x="14" y="120" width="182" height="94" fill="#FFF4E2"/>
+          <path class="cb" d="M4 126 L30 64 L222 64 L204 126Z" fill="url(#ridgeRed)"/>
+          <path class="cb" d="M222 64 L248 106 L241 110 L204 126Z" fill="#B8352C"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="${zig}" stroke="${PAPER.orange}" stroke-width="4"/>
+          <path d="M206 132 V200 M218 128 V196 M230 124 V192" stroke="#C9AE88" stroke-width="3"/>
+        </g>
+        ${snowCap('M24 70 Q40 50 64 58 Q92 46 120 56 Q150 46 178 56 Q204 46 226 62 L222 72 L30 72Z')}
+        ${groundSnow(260, 214)}`,
+      front: `${bulbString(8, 128, 202, 128, 14, 5)}
+        <g filter="url(#paper)">
+          <rect class="cb" x="86" y="154" width="48" height="60" rx="2" fill="${PAPER.red}"/>
+          <rect class="cb" x="28" y="156" width="40" height="32" rx="3" fill="#FFE27A"/>
+          <rect class="cb" x="150" y="156" width="38" height="32" rx="3" fill="#FFE27A"/>
+          <ellipse class="cb" cx="218" cy="146" rx="9" ry="12" fill="#FFE27A"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="M90 158 L130 210 M130 158 L90 210 M110 154 V214" stroke="#FFFDF6" stroke-width="4"/>
+          <path d="M48 156 V188 M28 172 H68 M169 156 V188 M150 172 H188 M218 134 V158" stroke="#B8352C" stroke-width="3"/>
+        </g>`
+    };
+  }
+
+  /* orange box house, pink cardboard roof, chimney with tissue-paper smoke */
+  function orangeHouseMarkup() {
+    return {
+      viewBox: '0 0 230 250',
+      paper: `<g filter="url(#paper)">
+          <rect class="cb" x="158" y="30" width="18" height="70" fill="#7C7F99"/>
+          <path class="cb" d="M130 128 L200 108 L200 220 L130 240Z" fill="#D9672E"/>
+          <path class="cb" d="M20 240 V128 L75 72 L130 128 V240Z" fill="#F7894A"/>
+          <path class="cb" d="M75 62 L145 42 L208 112 L138 132Z" fill="#F5A3B5"/>
+          <path class="cb" d="M75 62 L12 132 L21 136 L75 76Z" fill="#D97C92"/>
+          <rect class="cb" x="154" y="26" width="26" height="8" rx="2" fill="#5F6280"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="M92 74 L156 56 M106 90 L170 72 M120 106 L184 88 M132 122 L196 104" stroke="#E98AA0" stroke-width="3"/>
+          <path d="M138 140 V232 M192 118 V214" stroke="#B8541F" stroke-width="3" opacity=".5"/>
+        </g>
+        ${snowCap('M70 66 Q84 50 104 54 Q122 40 148 38 L152 48 L78 72Z')}
+        <g filter="url(#crumple)"><path d="M150 30 Q140 18 154 13 Q156 -2 171 5 Q185 -4 190 11 Q203 15 194 29Z" fill="#FFFFFF"/></g>
+        ${groundSnow(230, 240)}`,
+      front: `<g filter="url(#paper)">
+          <path class="cb" d="M50 240 V198 Q72 176 94 198 V240Z" fill="#B8541F"/>
+          <rect class="cb" x="100" y="178" width="22" height="26" rx="2" fill="#FFE27A"/>
+          <circle class="cb" cx="75" cy="118" r="13" fill="#FFE27A"/>
+          <path class="cb" d="M146 152 L176 144 L176 172 L146 180Z" fill="#FFE27A"/>
+          <path class="cb" d="M146 198 L176 190 L176 214 L146 222Z" fill="#FFE27A"/>
+          <circle class="cb" cx="72" cy="160" r="10" fill="none" stroke="${PAPER.green}" stroke-width="6"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="M75 105 V131 M62 118 H88 M161 148 V176 M161 194 V218" stroke="#B8541F" stroke-width="3"/>
+          <path d="M66 153 l6 -5 6 5" stroke="${PAPER.red}" stroke-width="3"/>
+          <circle cx="84" cy="222" r="3" fill="${PAPER.yellow}" stroke="none"/>
+        </g>`
+    };
+  }
+
+  /* upside-down paper-cup tower with a red cone roof */
+  function cupTowerMarkup() {
+    const dots = [[56, 128], [86, 136], [116, 126], [50, 170], [128, 176], [62, 212], [118, 214], [40, 200], [140, 204]]
+      .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6"/>`).join('');
+    return {
+      viewBox: '0 0 180 250',
+      paper: `<g filter="url(#paper)">
+          <path class="cb" d="M24 238 L40 110 H140 L156 238Z" fill="url(#cupMint)"/>
+          <rect class="cb" x="16" y="228" width="148" height="14" rx="6" fill="#E8F7EF"/>
+          <path class="cb" d="M24 114 L90 18 L156 114Z" fill="url(#coneRed)"/>
+          <rect x="88" y="0" width="3" height="22" fill="#5B4636"/>
+          <path class="cb" d="M91 2 L112 8 L91 14Z" fill="${PAPER.yellow}"/>
+        </g>
+        <g filter="url(#crayon)" fill="#FFFFFF" opacity=".85">${dots}</g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="M48 122 L36 224" stroke="#FFFFFF" stroke-width="4" opacity=".55"/>
+          <path d="M64 96 L84 40 M118 104 L98 46" stroke="#FFFFFF" stroke-width="3" opacity=".4"/>
+        </g>
+        ${snowCap('M20 114 Q38 100 60 108 Q90 96 120 108 Q142 100 160 114 Q150 126 90 126 Q30 126 20 114Z')}
+        ${groundSnow(180, 244)}`,
+      front: `${bulbString(30, 184, 150, 166, 9, 8)}
+        <g filter="url(#paper)">
+          <path class="cb" d="M72 242 V206 Q90 186 108 206 V242Z" fill="${PAPER.blue}"/>
+          <circle class="cb" cx="90" cy="152" r="17" fill="#FFE27A"/>
+          <circle class="cb" cx="90" cy="152" r="17" fill="none" stroke="#FFFDF6" stroke-width="5"/>
+          <circle class="cb" cx="90" cy="76" r="9" fill="#FFE27A"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="M90 135 V169 M73 152 H107 M90 68 V84" stroke="#3F8F6B" stroke-width="3"/>
+          <circle cx="100" cy="226" r="3" fill="${PAPER.yellow}" stroke="none"/>
+        </g>`
+    };
+  }
+
+  /* A-frame cabin: blue roof planes down to the ground, cardboard front wall */
+  function aFrameMarkup() {
+    let shingles = '';
+    for (let t = .14; t < .95; t += .12) {
+      const x = 104 + 92 * t;
+      const y = 38 + 186 * t;
+      shingles += `<path d="M${(x - 4).toFixed(1)} ${(y - 8).toFixed(1)} l40 -16"/>`;
+    }
+    return {
+      viewBox: '0 0 240 230',
+      paper: `<g filter="url(#paper)">
+          <path class="cb" d="M104 38 L144 22 L236 208 L196 224Z" fill="#2C6AA8"/>
+          <path class="cb" d="M10 226 L104 38 L198 226 H178 L104 80 L30 226Z" fill="${PAPER.blue}"/>
+          <path class="cb" d="M30 226 L104 80 L178 226Z" fill="url(#corrFace)"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke="#7FB5E8" stroke-width="3" stroke-linecap="round" opacity=".8">${shingles}</g>
+        ${snowCap('M98 42 Q118 22 146 18 L156 40 Q140 40 132 52 Q120 46 108 62Z')}
+        ${groundSnow(240, 226)}`,
+      front: `${bulbString(18, 224, 104, 46, 10, 0)}
+        <g filter="url(#paper)">
+          <path class="cb" d="M104 102 L128 150 H80Z" fill="#FFE27A"/>
+          <rect class="cb" x="74" y="168" width="60" height="9" rx="3" fill="#FFFDF6"/>
+          <rect class="cb" x="88" y="178" width="32" height="48" rx="3" fill="${PAPER.red}"/>
+          <circle class="cb" cx="104" cy="198" r="9" fill="none" stroke="${PAPER.green}" stroke-width="5"/>
+          <rect class="cb" x="52" y="200" width="22" height="20" rx="2" fill="#FFE27A"/>
+          <rect class="cb" x="134" y="200" width="22" height="20" rx="2" fill="#FFE27A"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke-linecap="round">
+          <path d="M104 108 V150 M92 130 H116" stroke="#9C6F42" stroke-width="3"/>
+          <path d="M99 192 l5 -4 5 4" stroke="${PAPER.red}" stroke-width="3"/>
+        </g>`
+    };
+  }
+
+  function treeMarkup() {
+    const tiers = [
+      { top: 300, bottom: 598, hw: 162, fill: '#36984B' },
+      { top: 205, bottom: 460, hw: 132, fill: '#43A955' },
+      { top: 118, bottom: 322, hw: 102, fill: '#57B862' },
+      { top: 46, bottom: 192, hw: 68, fill: '#72C86D' }
+    ];
+    const tierPath = ({ top, bottom, hw }) => {
+      const teeth = 7;
+      let dPath = `M170 ${top} L${170 + hw} ${bottom}`;
+      for (let i = 1; i <= teeth * 2; i++) {
+        const x = 170 + hw - (2 * hw) * i / (teeth * 2);
+        const y = i % 2 ? bottom - 16 : bottom;
+        dPath += ` L${x.toFixed(1)} ${y}`;
+      }
+      return dPath + 'Z';
+    };
+    const tierMarkup = tiers.map((t) => `<path class="cb" d="${tierPath(t)}" fill="${t.fill}"/>`).join('');
+    const highlights = tiers.map((t) => `<path d="M${170 - t.hw * .55} ${t.bottom - 34} Q170 ${t.bottom - 16} ${170 + t.hw * .55} ${t.bottom - 34}" />`).join('');
+
+    const balls = [
+      [118, 548, 15, PAPER.red], [226, 560, 16, PAPER.yellow], [300, 576, 13, PAPER.blue], [44, 578, 13, PAPER.pink],
+      [170, 512, 14, PAPER.blue], [96, 430, 14, PAPER.yellow], [246, 424, 15, PAPER.red], [170, 392, 13, PAPER.pink],
+      [130, 296, 13, PAPER.red], [214, 290, 12, PAPER.yellow], [170, 244, 12, PAPER.blue], [150, 168, 11, PAPER.pink],
+      [196, 160, 10, PAPER.red], [60, 470, 11, '#FFFDF6'], [282, 470, 11, '#FFFDF6'], [100, 360, 10, PAPER.orange]
+    ];
+    const ballMarkup = balls.map(([x, y, r, col]) =>
+      `<rect class="cb" x="${x - r * .35}" y="${y - r - 6}" width="${r * .7}" height="7" rx="2" fill="#E8B83A"/>
+       <circle class="cb" cx="${x}" cy="${y}" r="${r}" fill="${col}"/>`).join('');
+    const ballShine = balls.map(([x, y, r]) =>
+      `<path d="M${x - r * .55} ${y - r * .2} q${r * .25} ${-r * .5} ${r * .7} ${-r * .55}" stroke="#FFFFFF" stroke-width="3.5" fill="none" opacity=".85"/>
+       <path d="M${x - r} ${y + r * .15} q${r} ${r * .4} ${r * 2} 0" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="4 4" fill="none" opacity=".7"/>`).join('');
+
+    const chain = (x0, y0, x1, y1, sag, n) => {
+      let out = '';
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2 + sag;
+      const cols = [PAPER.red, PAPER.yellow, '#FFFDF6', PAPER.blue];
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
+        const y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * cy + t * t * y1;
+        out += `<rect class="cb" x="${(x - 7).toFixed(1)}" y="${(y - 4).toFixed(1)}" width="14" height="8" rx="4" fill="${cols[i % cols.length]}" transform="rotate(${(i % 2 ? 25 : -25)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`;
+      }
+      return out;
+    };
+    const bows = [[78, 520], [262, 512], [122, 380], [224, 372]].map(([x, y]) =>
+      `<path class="cb" d="M${x} ${y} q-14 -12 -16 0 q2 10 16 0 q14 10 16 0 q-2 -12 -16 0z" fill="${PAPER.red}"/>
+       <path class="cb" d="M${x - 3} ${y} l-6 14 h5 l4 -10 4 10 h5 l-6 -14z" fill="${PAPER.red}"/>`).join('');
+    const canes = [[64, 540], [276, 530], [140, 450]].map(([x, y]) =>
+      `<path d="M${x} ${y + 30} V${y + 6} q0 -10 9 -10 q9 0 9 10" fill="none" stroke="#FFFDF6" stroke-width="7" stroke-linecap="round"/>
+       <path d="M${x} ${y + 30} V${y + 6} q0 -10 9 -10 q9 0 9 10" fill="none" stroke="${PAPER.red}" stroke-width="7" stroke-dasharray="5 6" stroke-linecap="butt"/>`).join('');
+
+    return {
+      paper: `<g filter="url(#paper)">
+          <rect class="cb" x="148" y="584" width="44" height="76" fill="url(#corrFace)"/>
+          ${tierMarkup}
+          <rect class="cb" x="66" y="606" width="60" height="52" rx="3" fill="${PAPER.pink}"/>
+          <rect class="cb" x="206" y="616" width="66" height="42" rx="3" fill="${PAPER.sky}"/>
+          <rect class="cb" x="130" y="628" width="46" height="30" rx="3" fill="${PAPER.yellow}"/>
+        </g>
+        <g filter="url(#crayon)" fill="none" stroke="#A8E39B" stroke-width="5" stroke-linecap="round" opacity=".8">${highlights}</g>
+        <g filter="url(#crayon)" stroke-width="5" fill="none">
+          <path d="M96 606 V658 M66 630 H126 M239 616 V658 M206 636 H272" stroke="${PAPER.red}"/>
+          <path d="M153 628 V658" stroke="${PAPER.green}"/>
+        </g>`,
+      front: `<g filter="url(#paper)">
+          ${chain(40, 520, 300, 500, 46, 22)}${chain(74, 388, 266, 372, 34, 16)}${chain(108, 268, 232, 258, 24, 11)}
+          ${ballMarkup}${bows}
+          ${star(170, 44, 40, 'class="cb" fill="#FFCF33"')}
+        </g>
+        <g filter="url(#crayon)">${ballShine}${canes}
+          <path d="M170 18 V70 M146 36 L194 56 M146 56 L194 36" stroke="#FFF3B0" stroke-width="4" opacity=".7"/>
+        </g>`,
+      fx: `<circle cx="170" cy="44" r="58" fill="url(#glow)" opacity=".8"/>
+        <g fill="#FFF3B0">${[[90, 500], [150, 540], [230, 530], [270, 520], [112, 400], [200, 410], [146, 280], [214, 276], [170, 200]].map(([x, y], i) =>
+          `<circle class="twinkle" style="animation-delay:${(-i * .23).toFixed(2)}s" cx="${x}" cy="${y}" r="5"/>`).join('')}</g>`
+    };
+  }
+
+  function lampMarkup() {
+    return {
+      paper: `<circle cx="25" cy="32" r="26" fill="url(#glow)"/>
+        <g filter="url(#paper)">
+          <rect class="cb" x="22" y="44" width="6" height="116" fill="${PAPER.navy}"/>
+          <path class="cb" d="M10 20 H40 L35 48 H15Z" fill="#FFE27A"/>
+          <path class="cb" d="M7 21 L25 6 L43 21Z" fill="${PAPER.navy}"/>
+          <path d="M8 18 Q25 0 42 18 Q25 11 8 18Z" fill="#FFFDF6"/>
+          <path class="cb" d="M6 160 Q25 146 44 160Z" fill="#FFFDF6"/>
+        </g>
+        <path d="M25 20 V48 M12 34 H38" stroke="${PAPER.navy}" stroke-width="2.5" filter="url(#crayon)"/>`,
+      front: `<g filter="url(#paper)">
+          <circle class="cb" cx="25" cy="78" r="11" fill="none" stroke="${PAPER.green}" stroke-width="7"/>
+          <path class="cb" d="M25 70 q-12 -10 -14 0 q2 8 14 0 q12 8 14 0 q-2 -10 -14 0z" fill="${PAPER.red}"/>
+        </g>`
+    };
+  }
+
+  function mailboxMarkup() {
+    return {
+      paper: `<g filter="url(#paper)">
+          <rect class="cb" x="31" y="52" width="10" height="58" fill="url(#corrFace)"/>
+          <path class="cb" d="M6 58 V28 Q6 8 36 8 Q66 8 66 28 V58 Z" fill="${PAPER.red}"/>
+          <path class="cb" d="M4 106 Q36 94 68 106 V112 H4Z" fill="#FFFDF6"/>
+        </g>
+        <g filter="url(#crumple)"><path d="M2 26 Q4 2 36 2 Q68 2 70 26 Q58 16 36 16 Q14 16 2 26Z" fill="#FFFDF6"/></g>`,
+      front: `<g filter="url(#paper)">
+          <rect class="cb" x="14" y="28" width="44" height="24" rx="4" fill="#F26B5E"/>
+          <rect class="cb" x="64" y="14" width="4" height="30" fill="#7A5A3A"/>
+          <path class="cb" d="M68 14 H84 L79 21 L84 28 H68Z" fill="${PAPER.yellow}"/>
+          <rect class="cb" x="2" y="72" width="68" height="26" rx="4" fill="#FFFDF6" transform="rotate(-4 36 85)"/>
+        </g>
+        <g filter="url(#crumple)"><rect x="24" y="22" width="24" height="14" fill="#FFFDF6" transform="rotate(-8 36 29)"/></g>
+        <rect x="22" y="37" width="28" height="4" rx="2" fill="#7A2E2A"/>
+        <g filter="url(#crayon)">
+          <text x="36" y="91" text-anchor="middle" font-family="Single Day" font-size="19" fill="${PAPER.red}" transform="rotate(-4 36 85)">방명록</text>
+          <path d="M30 26 l6 4 6 -4" stroke="${PAPER.red}" stroke-width="1.5" fill="none" transform="rotate(-8 36 29)"/>
+        </g>`
+    };
+  }
+
+  function signpostMarkup() {
+    return {
+      paper: `<g filter="url(#paper)">
+          <rect class="cb" x="74" y="26" width="12" height="190" fill="url(#corrFace)"/>
+          <ellipse cx="80" cy="26" rx="20" ry="8" fill="#FFFDF6"/>
+          <path class="cb" d="M38 216 Q80 198 122 216Z" fill="#FFFDF6"/>
+        </g>`,
+      front: `<g filter="url(#paper)">
+          <path class="cb" d="M14 34 H124 L146 54 L124 74 H14Z" fill="url(#corrFace)"/>
+          <path class="cb" d="M20 39 H121 L138 54 L121 69 H20Z" fill="${PAPER.yellow}"/>
+          <path class="cb" d="M146 88 H36 L14 108 L36 128 H146Z" fill="url(#corrFace)"/>
+          <path class="cb" d="M140 93 H39 L22 108 L39 123 H140Z" fill="${PAPER.pink}"/>
+          <path class="cb" d="M18 142 H118 L138 160 L118 178 H18Z" fill="url(#corrFace)"/>
+          <path class="cb" d="M24 147 H115 L130 160 L115 173 H24Z" fill="${PAPER.lime}"/>
+        </g>
+        <g filter="url(#crayon)" font-family="Gaegu" font-weight="700" text-anchor="middle" fill="#3B2A1E">
+          <text x="74" y="62" font-size="23">12.23 WED</text>
+          <text x="86" y="116" font-size="23">PM 6:30</text>
+          <text x="72" y="168" font-size="23" fill="#B33429" id="ddayPost">D-12</text>
+        </g>`
+    };
+  }
+
+  function potMarkup() {
+    return {
+      paper: `<g filter="url(#paper)">
+          <rect class="cb" x="94" y="22" width="9" height="180" rx="4" fill="#E9C48E" transform="rotate(-16 98 112)"/>
+          <rect class="cb" x="117" y="22" width="9" height="180" rx="4" fill="#E9C48E" transform="rotate(16 122 112)"/>
+          <rect class="cb" x="54" y="168" width="112" height="20" rx="10" fill="url(#corrFace)" transform="rotate(-10 110 178)"/>
+          <rect class="cb" x="54" y="168" width="112" height="20" rx="10" fill="#C3925A" transform="rotate(10 110 178)"/>
+          <ellipse class="cb" cx="58" cy="190" rx="18" ry="10" fill="#B8B4C8"/><ellipse class="cb" cx="94" cy="194" rx="16" ry="9" fill="#A6A1BA"/>
+          <ellipse class="cb" cx="128" cy="194" rx="16" ry="9" fill="#B8B4C8"/><ellipse class="cb" cx="164" cy="190" rx="18" ry="10" fill="#A6A1BA"/>
+        </g>
+        <line x1="110" y1="30" x2="110" y2="62" stroke="#3B2A1E" stroke-width="3"/>
+        <g filter="url(#crayon)" fill="none" stroke="#FFFFFF" stroke-width="2" opacity=".5"><path d="M44 186 q14 -6 28 0 M150 186 q14 -6 28 0"/></g>`,
+      front: `<g filter="url(#paper)">
+          <path class="cb" d="M56 72 H164 Q168 130 110 138 Q52 130 56 72Z" fill="${PAPER.navy}"/>
+          <ellipse class="cb" cx="110" cy="72" rx="56" ry="13" fill="#56608F"/>
+          <ellipse cx="110" cy="72" rx="47" ry="9" fill="#F6C38A"/>
+          <path class="cb" d="M48 86 q-12 0 -12 11 q0 9 12 9 M172 86 q12 0 12 11 q0 9 -12 9" fill="none" stroke="${PAPER.navy}" stroke-width="6"/>
+          <rect class="cb" x="140" y="104" width="64" height="34" rx="5" fill="#FFFDF6" transform="rotate(8 172 121)"/>
+        </g>
+        <g filter="url(#crayon)">
+          <path d="M86 70 q9 -7 18 0 q-9 6 -18 0z M114 68 q9 -7 18 0 q-9 6 -18 0z" fill="#F0E2CF" stroke="#B9956E" stroke-width="1.5"/>
+          <path d="M98 76 q10 -5 22 2" stroke="#F08A7A" stroke-width="4" fill="none"/>
+          <path d="M70 100 q40 14 80 0" stroke="#7E88C0" stroke-width="3" fill="none"/>
+          <text x="172" y="128" text-anchor="middle" font-family="Single Day" font-size="20" fill="${PAPER.red}" transform="rotate(8 172 121)">MENU?</text>
+        </g>`,
+      fx: `<path class="flame" d="M110 182 Q78 156 94 122 Q98 142 110 134 Q102 106 122 88 Q120 118 136 128 Q150 154 110 182Z" fill="#F7894A"/>
+        <path class="flame b" d="M110 180 Q95 162 105 144 Q110 156 116 150 Q114 136 124 128 Q127 150 129 156 Q131 172 110 180Z" fill="#FFCF33"/>
+        <g fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity=".9">
+          <path class="steam" d="M92 56 q-8 -10 0 -20 q8 -10 0 -20"/><path class="steam s2" d="M112 52 q-8 -10 0 -20 q8 -10 0 -20"/><path class="steam s3" d="M132 56 q-8 -10 0 -20 q8 -10 0 -20"/>
+        </g>`
+    };
+  }
+
+  function fenceMarkup() {
+    const rnd = seeded(23);
+    const GAP = [800, 1100];
+    let pickets = '';
+    let bushes = '';
+    for (let x = 6; x < 1900; x += 34) {
+      if (x + 22 > GAP[0] && x < GAP[1]) continue;
+      const h = 70 + rnd() * 12;
+      pickets += `<path class="cb" d="M${x} 126 V${126 - h + 10} L${x + 11} ${126 - h} L${x + 22} ${126 - h + 10} V126Z" fill="#FFFDF6"/>`;
+    }
+    const rail = (a, b, y) => `<rect class="cb" x="${a}" y="${y}" width="${b - a}" height="12" rx="3" fill="#FFFDF6"/>`;
+    [[140, 0], [560, 1], [1290, 2], [1700, 3]].forEach(([bx, i]) => {
+      const cols = ['#3FAE5A', '#4FB866', '#36984B'];
+      bushes += `<circle class="cb" cx="${bx}" cy="104" r="34" fill="${cols[i % 3]}"/><circle class="cb" cx="${bx + 36}" cy="112" r="26" fill="${cols[(i + 1) % 3]}"/><circle class="cb" cx="${bx - 34}" cy="114" r="22" fill="${cols[(i + 2) % 3]}"/>
+        <circle cx="${bx - 6}" cy="96" r="6" fill="${PAPER.red}"/><circle cx="${bx + 30}" cy="108" r="5" fill="${PAPER.red}"/>`;
+    });
+    return `<g filter="url(#paper)">${rail(0, GAP[0], 64)}${rail(GAP[1], 1900, 64)}${pickets}${rail(0, GAP[0], 98)}${rail(GAP[1], 1900, 98)}${bushes}</g>
+      <g filter="url(#crayon)" stroke="#9FB4D8" stroke-width="3" opacity=".6">${[...Array(10)].map((_, i) => `<path d="M${20 + i * 80} 90 v24 M${1120 + i * 80} 90 v24"/>`).join('')}</g>
+      <g filter="url(#crumple)"><path d="M0 132 V122 Q300 112 600 124 Q900 134 1200 120 Q1500 112 1900 124 V132Z" fill="#F3F5FB"/></g>`;
+  }
+
+  function garlandMarkup() {
+    const COLORS = [PAPER.red, PAPER.yellow, PAPER.green, PAPER.blue, PAPER.pink, PAPER.orange, '#FFFDF6'];
+    const rows = [
+      { text: 'HAPPY BIRTHDAY &', x0: 0, x1: 1000, y: 18, sag: 70, size: 1 },
+      { text: 'MERRY CHRISTMAS', x0: 70, x1: 930, y: 132, sag: 60, size: .9 }
+    ];
+    let strings = '';
+    let flags = '';
+    let letters = '';
+    let ci = 0;
+    rows.forEach((row) => {
+      const midX = (row.x0 + row.x1) / 2;
+      const ctrlY = row.y + row.sag * 2;
+      const curve = `M${row.x0} ${row.y} Q${midX} ${ctrlY} ${row.x1} ${row.y}`;
+      strings += `<path d="${curve}" fill="none" stroke="${PAPER.red}" stroke-width="5"/><path d="${curve}" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-dasharray="5 7"/>`;
+      const chars = [...row.text];
+      chars.forEach((ch, i) => {
+        if (ch === ' ') return;
+        const t = (i + .5) / chars.length;
+        const x = (1 - t) * (1 - t) * row.x0 + 2 * (1 - t) * t * midX + t * t * row.x1;
+        const y = (1 - t) * (1 - t) * row.y + 2 * (1 - t) * t * ctrlY + t * t * row.y;
+        const dx = 2 * (1 - t) * (midX - row.x0) + 2 * t * (row.x1 - midX);
+        const dy = 2 * (1 - t) * (ctrlY - row.y) + 2 * t * (row.y - ctrlY);
+        const tf = `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(Math.atan2(dy, dx) * 180 / Math.PI).toFixed(1)}) scale(${row.size})`;
+        const fill = COLORS[ci++ % COLORS.length];
+        const ink = fill === PAPER.yellow || fill === '#FFFDF6' ? '#3B2A1E' : '#FFFDF6';
+        flags += `<path class="cb" transform="${tf}" d="M-25 -2 H25 V42 L0 60 L-25 42Z" fill="${fill}"/>`;
+        letters += `<text transform="${tf}" x="0" y="34" text-anchor="middle" font-family="Gaegu" font-weight="700" font-size="36" fill="${ink}">${ch === '&' ? '&amp;' : ch}</text>`;
+      });
+    });
+    return `<svg viewBox="0 0 1000 260" width="100%" data-edge="2,4" aria-label="HAPPY BIRTHDAY & MERRY CHRISTMAS" style="overflow:visible; filter: drop-shadow(0 5px 5px rgba(15,12,40,.4))">
+      ${strings}<g filter="url(#paper)">${flags}</g><g filter="url(#crayon)">${letters}</g></svg>`;
+  }
+
+  function buildScene() {
+    const set = (id, markup) => { const svg = document.getElementById(id); svg.innerHTML = markup; addCardboardEdges(svg); };
+    set('backdrop', backdropMarkup());
+    set('cover', coverMarkup());
+    set('floor', floorMarkup());
+    const garland = document.getElementById('garland');
+    garland.innerHTML = garlandMarkup();
+    addCardboardEdges(garland.querySelector('svg'));
+
+    addPiece({ d: .06, h: .32, w: 1, x: .5, z: 1, full: true, viewBox: '0 0 1900 260', edge: '3,5', layers: { paper: farVillageMarkup() } });
+    addPiece({ d: .22, h: .66, w: .34, x: .5, z: 1.3, viewBox: '0 0 340 660', edge: '3,6', layers: treeMarkup() });
+    const houses = [
+      { d: .2, h: .36, x: .3, z: 1.2, make: barnMarkup },
+      { d: .2, h: .44, x: .7, z: 1.2, mirror: true, make: orangeHouseMarkup },
+      { d: .36, h: .38, x: .19, z: 1.7, make: cupTowerMarkup },
+      { d: .36, h: .34, x: .81, z: 1.7, mirror: true, make: aFrameMarkup }
+    ];
+    houses.forEach(({ make, ...hs }) => {
+      const { viewBox, ...layers } = make();
+      const [, , vw, vh] = viewBox.split(' ').map(Number);
+      addPiece({ ...hs, w: +(hs.h * vw / vh).toFixed(3), viewBox, edge: '3,6', layers });
+    });
+    [.405, .595].forEach((x) => addPiece({ d: .3, h: .34, w: .106, x, z: 1.5, viewBox: '0 0 50 160', edge: '1.5,3', layers: lampMarkup() }));
+    addPiece({ d: .5, h: .15, w: .13, x: .338, z: 2.2, action: 'mail', label: '우체통 - 방명록 쓰기', viewBox: '0 0 88 112', edge: '2,4', layers: mailboxMarkup() });
+    addPiece({ d: .5, h: .23, w: .16, x: .41, z: 2.3, action: 'info', label: '표지판 - 모임 일정 보기', viewBox: '0 0 160 230', edge: '2,4', layers: signpostMarkup() });
+    addPiece({ d: .5, h: .25, w: .275, x: .61, z: 2.3, action: 'menu', label: '모닥불 위의 솥 - 메뉴 보기', viewBox: '0 0 220 200', edge: '2,4', layers: potMarkup() });
+    addPiece({ d: .64, h: .13, w: 1, x: .5, z: 2.6, full: true, viewBox: '0 0 1900 132', edge: '3,5', layers: { paper: fenceMarkup() } });
+  }
+
+  /* ---------- date helpers ---------- */
+  function ddayLabel() {
+    const todayKst = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const d = Math.round((Date.parse(EVENT.dateKst) - Date.parse(todayKst)) / 86400000);
+    if (d > 0) return `D-${d}`;
+    return d === 0 ? 'D-DAY' : `D+${-d}`;
+  }
+
+  /* ---------- camera / open animation ---------- */
+  const OPEN_MS = 2800;
+  const CAMERA = { closed: { tilt: 54, s: .42, rz: -10, ty: -.12, tz: 0 }, open: { tilt: 70, s: 1, rz: 0, ty: .28, tz: -.7 } };
+  const camParam = new URLSearchParams(location.search).get('cam');
+  if (camParam) { const [tilt, ty, tz] = camParam.split(',').map(Number); Object.assign(CAMERA.open, { tilt, ty, tz }); }
+  let progress = 0;
+  let opened = false;
+  let animating = false;
+  let H = 600;
+  const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeInOut = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const easeOutBack = (t) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+
+  function layout() {
+    H = Math.round(window.innerHeight * 1.08);
+    const W = Math.round(Math.max(window.innerWidth * 1.4, H * 1.6));
+    const root = document.documentElement.style;
+    root.setProperty('--W', W + 'px');
+    root.setProperty('--H', H + 'px');
+    root.setProperty('--sh', Math.max(3, Math.round(H * .008)) + 'px');
+    render(progress);
+  }
+  function render(p) {
+    const cardT = easeOutBack(clamp01(p / .78));
+    const cam = easeInOut(clamp01(p));
+    const c = CAMERA.closed;
+    const o = CAMERA.open;
+    const set = (k, v) => stage.style.setProperty(k, v);
+    set('--a', (-180 + 90 * cardT) + 'deg');
+    set('--lift', ((1 - clamp01(cardT)) * 10) + 'px');
+    set('--shade', (1 - clamp01(cardT)).toFixed(3));
+    set('--tilt', lerp(c.tilt, o.tilt, cam) + 'deg');
+    set('--s', lerp(c.s, o.s, cam).toFixed(4));
+    set('--rz', lerp(c.rz, o.rz, cam) + 'deg');
+    set('--ty', (lerp(c.ty, o.ty, cam) * H) + 'px');
+    set('--tz', (lerp(c.tz, o.tz, cam) * H) + 'px');
+    set('--hang', clamp01((p - .7) / .3).toFixed(3));
+  }
+  function finishOpen() {
+    progress = 1;
+    render(1);
+    opened = true;
+    stage.classList.add('opened');
+    scene.classList.remove('closed');
+    scene.setAttribute('aria-label', '크리스마스 마을');
+    dock.classList.remove('hidden');
+    musicBtn.classList.remove('hidden');
+    updateButton();
+    toast.classList.remove('hidden');
+    setTimeout(() => toast.classList.add('hidden'), 4200);
+  }
+  function open() {
+    if (opened || animating) return;
+    tapHint.classList.add('hidden');
+    tryLandscapeLock();
+    music.autoStart();
+    if (reduceMotion) { finishOpen(); return; }
+    animating = true;
+    const start = performance.now();
+    function frame(now) {
+      const t = clamp01((now - start) / OPEN_MS);
+      progress = t;
+      render(t);
+      if (t < 1) { requestAnimationFrame(frame); return; }
+      animating = false;
+      finishOpen();
+    }
+    requestAnimationFrame(frame);
+  }
+  async function tryLandscapeLock() {
+    if (!matchMedia('(pointer: coarse)').matches || !document.documentElement.requestFullscreen) return;
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
+    } catch (err) {
+      console.info('landscape lock unavailable:', err && err.name);
+    }
+  }
+
+  /* ---------- guestbook store: Supabase when configured, this browser only otherwise ---------- */
+  const STORE_KEY = 'seola-guestbook-v1';
+  const localStore = {
+    shared: false,
+    async list() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
+        return Array.isArray(raw) ? raw : [];
+      } catch (err) {
+        console.warn('guestbook read failed', err);
+        return [];
+      }
+    },
+    async add(entry) {
+      const all = await this.list();
+      const saved = { ...entry, created_at: new Date().toISOString() };
+      localStorage.setItem(STORE_KEY, JSON.stringify([saved, ...all]));
+      return saved;
+    }
+  };
+
+  function createSupabaseStore({ url, anonKey }) {
+    const endpoint = `${url.replace(/\/+$/, '')}/rest/v1/guestbook`;
+    const headers = { apikey: anonKey };
+    return {
+      shared: true,
+      async list() {
+        const res = await fetch(`${endpoint}?select=name,attend,message,created_at&order=created_at.desc&limit=300`, { headers });
+        if (!res.ok) throw new Error(`guestbook list failed: HTTP ${res.status}`);
+        const rows = await res.json();
+        return Array.isArray(rows) ? rows : [];
+      },
+      async add({ name, attend, message }) {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ name, attend, message })
+        });
+        if (!res.ok) throw new Error(`guestbook insert failed: HTTP ${res.status} ${await res.text()}`);
+      }
+    };
+  }
+
+  const supabaseReady = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(SUPABASE.url) && SUPABASE.anonKey.length > 20;
+  const guestbookStore = supabaseReady ? createSupabaseStore(SUPABASE) : localStore;
+  if (!supabaseReady) console.info('guestbook: Supabase not configured, letters are saved in this browser only');
+
+  /* ---------- background music: public-domain carols played by a synthesized music box ---------- */
+  const MUSIC_PREF_KEY = 'seola-music';
+  const BEAT = 0.56;
+  /* We Wish You a Merry Christmas → Happy Birthday to You (both public domain), then a short rest. */
+  const TUNE_TEXT =
+    'D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 ' +
+    'B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:3 R:2 ' +
+    'D4:.75 D4:.25 E4:1 D4:1 G4:1 F#4:2 D4:.75 D4:.25 E4:1 D4:1 A4:1 G4:2 ' +
+    'D4:.75 D4:.25 D5:1 B4:1 G4:1 F#4:1 E4:1 C5:.75 C5:.25 B4:1 G4:1 A4:1 G4:3 R:4';
+
+  function noteFrequency(name) {
+    const match = /^([A-G])(#?)(\d)$/.exec(name);
+    if (!match) return 0;
+    const semitone = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[match[1]] + (match[2] ? 1 : 0);
+    const midi = 12 * (Number(match[3]) + 1) + semitone;
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+  const TUNE = TUNE_TEXT.split(' ').map((token) => {
+    const [name, beats] = token.split(':');
+    return { freq: noteFrequency(name), beats: Number(beats) };
+  });
+
+  function readPref(key) { try { return localStorage.getItem(key); } catch (err) { return null; } }
+  function writePref(key, value) { try { localStorage.setItem(key, value); } catch (err) { console.info('preference not saved', err && err.name); } }
+
+  const music = (() => {
+    const LOOKAHEAD_S = .35;
+    const TICK_MS = 120;
+    let ctx = null;
+    let out = null;
+    let timer = null;
+    let index = 0;
+    let nextAt = 0;
+    let playing = false;
+
+    function setup() {
+      if (ctx) return true;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return false;
+      ctx = new AudioCtx();
+      out = ctx.createGain();
+      out.gain.value = .16;
+      const delay = ctx.createDelay();
+      delay.delayTime.value = .27;
+      const feedback = ctx.createGain();
+      feedback.gain.value = .25;
+      const wet = ctx.createGain();
+      wet.gain.value = .3;
+      out.connect(ctx.destination);
+      out.connect(delay);
+      delay.connect(feedback);
+      feedback.connect(delay);
+      delay.connect(wet);
+      wet.connect(ctx.destination);
+      return true;
+    }
+    function chime(freq, at) {
+      [[1, .5, 1.6], [2, .12, .7], [3, .05, .35]].forEach(([mult, peak, decay]) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq * mult;
+        gain.gain.setValueAtTime(.0001, at);
+        gain.gain.exponentialRampToValueAtTime(peak, at + .012);
+        gain.gain.exponentialRampToValueAtTime(.0001, at + decay);
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(at);
+        osc.stop(at + decay + .05);
+      });
+    }
+    function schedule() {
+      while (nextAt < ctx.currentTime + LOOKAHEAD_S) {
+        const note = TUNE[index];
+        if (note.freq) chime(note.freq, nextAt);
+        nextAt += note.beats * BEAT;
+        index = (index + 1) % TUNE.length;
+      }
+    }
+    function play() {
+      if (playing || !setup()) return;
+      playing = true;
+      ctx.resume();
+      nextAt = ctx.currentTime + .15;
+      timer = setInterval(schedule, TICK_MS);
+      updateButton();
+    }
+    function stop() {
+      if (!playing) return;
+      playing = false;
+      clearInterval(timer);
+      ctx.suspend();
+      updateButton();
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (!ctx || !playing) return;
+      if (document.hidden) ctx.suspend(); else ctx.resume();
+    });
+    return {
+      get playing() { return playing; },
+      autoStart() { if (readPref(MUSIC_PREF_KEY) !== 'off') play(); },
+      toggle() {
+        if (playing) { stop(); writePref(MUSIC_PREF_KEY, 'off'); } else { play(); writePref(MUSIC_PREF_KEY, 'on'); }
+      }
+    };
+  })();
+
+  const musicBtn = document.getElementById('musicBtn');
+  function updateButton() {
+    musicBtn.setAttribute('aria-pressed', String(music.playing));
+    musicBtn.setAttribute('aria-label', music.playing ? '배경음악 끄기' : '배경음악 켜기');
+    musicBtn.classList.toggle('off', !music.playing);
+  }
+  musicBtn.addEventListener('click', () => music.toggle());
+
+  /* ---------- modal ---------- */
+  let lastFocus = null;
+  function openModal(build) {
+    lastFocus = document.activeElement;
+    modalBody.replaceChildren();
+    build(modalBody);
+    modal.hidden = false;
+    const first = modal.querySelector('input, textarea, a, button:not(.close)');
+    (first || document.getElementById('modalClose')).focus();
+  }
+  function closeModal() { modal.hidden = true; if (lastFocus) lastFocus.focus(); }
+  document.getElementById('modalClose').addEventListener('click', closeModal);
+  modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
+
+  function el(tag, props = {}, children = []) {
+    const node = document.createElement(tag);
+    Object.entries(props).forEach(([k, v]) => {
+      if (k === 'text') node.textContent = v;
+      else node.setAttribute(k, v);
+    });
+    children.forEach((c) => node.append(c));
+    return node;
+  }
+  function renderLetters(listEl, entries) {
+    listEl.replaceChildren();
+    if (!entries.length) {
+      listEl.append(el('p', { class: 'sub', text: '아직 도착한 편지가 없어요. 첫 번째 편지를 넣어주세요!' }));
+      return;
+    }
+    entries.forEach((entry, i) => {
+      const note = el('div', { class: 'note', style: `--r:${(i % 3 - 1) * .6}deg` });
+      const head = el('div');
+      head.append(el('b', { text: entry.name }), el('span', { class: 'badge', text: ATTEND[entry.attend] || '' }));
+      note.append(head, el('p', { text: entry.message }));
+      listEl.append(note);
+    });
+  }
+
+  function showGuestbook() {
+    openModal(async (root) => {
+      root.append(el('h2', { id: 'modalTitle', text: '설아네 우체통' }), el('p', { class: 'sub', text: '생일 축하 편지를 쏙 넣어주세요' }));
+      const form = el('form', { novalidate: '' });
+      form.innerHTML = `
+        <div class="field"><label for="gbName">이름</label>
+          <input type="text" id="gbName" name="name" maxlength="${LIMITS.name}" autocomplete="nickname" placeholder="예: 산타클로스"></div>
+        <div class="field"><span class="lbl">파티에 오시나요?</span>
+          <div class="pills" role="radiogroup" aria-label="참석 여부">
+            <input type="radio" name="attend" id="at-yes" value="yes"><label for="at-yes">참석해요</label>
+            <input type="radio" name="attend" id="at-no" value="no"><label for="at-no">못 가요</label>
+            <input type="radio" name="attend" id="at-maybe" value="maybe"><label for="at-maybe">아직 몰라요</label>
+          </div></div>
+        <div class="field"><label for="gbMsg">축하 메시지</label>
+          <textarea id="gbMsg" name="message" maxlength="${LIMITS.message}" placeholder="설아야 생일 축하해!"></textarea>
+          <div class="count"><span id="gbCount">0</span> / ${LIMITS.message}</div></div>
+        <p class="err" id="gbErr" role="alert"></p>
+        <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute; left:-9999px; width:1px; height:1px">
+        <button class="btn" type="submit">편지 넣기</button>`;
+      const lettersWrap = el('div', { class: 'letters' });
+      const title = el('h3', { text: '도착한 편지' });
+      const list = el('div');
+      lettersWrap.append(title, list);
+      root.append(form, lettersWrap);
+
+      const msg = form.querySelector('#gbMsg');
+      const err = form.querySelector('#gbErr');
+      const count = form.querySelector('#gbCount');
+      const clearErr = () => { err.textContent = ''; };
+      msg.addEventListener('input', () => { count.textContent = msg.value.length; clearErr(); });
+      form.querySelector('#gbName').addEventListener('input', clearErr);
+      form.addEventListener('change', clearErr);
+
+      const refresh = async () => {
+        try {
+          const entries = await guestbookStore.list();
+          title.textContent = `도착한 편지 ${entries.length}통`;
+          renderLetters(list, entries);
+        } catch (error) {
+          console.error(error);
+          title.textContent = '도착한 편지';
+          list.replaceChildren(el('p', { class: 'sub', text: '편지함을 불러오지 못했어요. 잠시 후 다시 열어주세요.' }));
+        }
+      };
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = form.name.value.trim();
+        const message = msg.value.trim();
+        const attend = (form.querySelector('input[name=attend]:checked') || {}).value;
+        if (form.website.value) return;
+        if (!name) { err.textContent = '이름을 적어주세요.'; form.name.focus(); return; }
+        if (!ATTEND[attend]) { err.textContent = '참석 여부를 골라주세요.'; return; }
+        if (!message) { err.textContent = '축하 메시지를 한 줄이라도 남겨주세요.'; msg.focus(); return; }
+        if (Date.now() - lastSentAt < SEND_COOLDOWN_MS) { err.textContent = '편지가 방금 들어갔어요. 잠깐 뒤에 다시 보내주세요.'; return; }
+        const submitBtn = form.querySelector('button[type=submit]');
+        submitBtn.disabled = true;
+        try {
+          await guestbookStore.add({ name: name.slice(0, LIMITS.name), attend, message: message.slice(0, LIMITS.message) });
+          lastSentAt = Date.now();
+          form.reset();
+          count.textContent = '0';
+          await refresh();
+          title.textContent += ' · 편지가 쏙 들어갔어요!';
+        } catch (error) {
+          console.error('guestbook save failed', error);
+          err.textContent = '편지를 넣지 못했어요. 잠시 후 다시 시도해주세요.';
+        } finally {
+          submitBtn.disabled = false;
+        }
+      });
+      await refresh();
+    });
+  }
+
+  function showMenu() {
+    openModal((root) => {
+      root.append(el('h2', { id: 'modalTitle', text: '보글보글~ 오늘의 솥 요리' }), el('p', { class: 'sub', text: '모닥불 위에서 맛있게 끓고 있어요' }));
+      const grid = el('div', { class: 'menu-grid' });
+      grid.innerHTML = `
+        <div class="dish" style="--r:-1.5deg"><svg viewBox="0 0 100 70" aria-hidden="true"><path d="M8 26 H92 Q90 64 50 66 Q10 64 8 26Z" fill="#3D4A7A"/><ellipse cx="50" cy="26" rx="42" ry="9" fill="#F6C38A"/><path d="M30 24 q10 -12 20 0 q10 -12 20 0" stroke="#F08A7A" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M36 14 q-4 -6 0 -12 M64 14 q-4 -6 0 -12" stroke="#BFD3EE" stroke-width="3" fill="none"/></svg>
+          <strong>연포탕</strong><span>낙지 쏙~ 시원한 맑은 탕</span></div>
+        <div class="dish" style="--r:1.5deg"><svg viewBox="0 0 100 70" aria-hidden="true"><ellipse cx="50" cy="44" rx="46" ry="22" fill="#6FB7E8"/><path d="M18 42 q9 -16 18 0z M41 36 q9 -16 18 0z M62 42 q9 -16 18 0z" fill="#FFE6C9" stroke="#C99A62" stroke-width="2.5"/><path d="M22 41 l5 -8 M45 35 l5 -8 M66 41 l5 -8" stroke="#C99A62" stroke-width="1.5"/></svg>
+          <strong>조개찜</strong><span>조개 가득 푸짐한 찜</span></div>`;
+      const actions = el('div', { class: 'actions' });
+      actions.append(el('a', { class: 'btn green', href: EVENT.placeUrl, target: '_blank', rel: 'noopener noreferrer', text: '후보 장소 보러가기 (네이버 지도)' }));
+      root.append(grid, el('p', { text: '장소는 아직 고르는 중이에요! 링크에서 후보 장소를 미리 구경해 주세요.' }), actions);
+    });
+  }
+
+  function downloadIcs() {
+    const fmt = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+    const ics = [
+      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//seola-party//invite//KO', 'BEGIN:VEVENT',
+      'UID:seola-31-xmas-2026@invite', `DTSTAMP:${fmt(new Date().toISOString())}`,
+      `DTSTART:${fmt(EVENT.startUtc)}`, `DTEND:${fmt(EVENT.endUtc)}`,
+      `SUMMARY:${EVENT.title}`, `DESCRIPTION:메뉴: 연포탕 & 조개찜\\n장소 후보: ${EVENT.placeUrl}`,
+      'END:VEVENT', 'END:VCALENDAR'
+    ].join('\r\n');
+    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+    const a = el('a', { href: url, download: 'seola-31-christmas.ics' });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function showInfo() {
+    openModal((root) => {
+      root.append(el('h2', { id: 'modalTitle', text: '마을 잔치 안내' }), el('p', { class: 'sub', text: '표지판을 따라오세요!' }), el('div', { class: 'dday', text: ddayLabel() }));
+      [['날짜', EVENT.dateLabel], ['시간', EVENT.timeLabel], ['주인공', '염설아 (31번째 생일)'], ['메뉴', '연포탕 or 조개찜']].forEach(([k, v]) => {
+        const row = el('div', { class: 'info-row' });
+        row.append(el('b', { text: k }), el('span', { text: v }));
+        root.append(row);
+      });
+      const actions = el('div', { class: 'actions' });
+      const cal = el('button', { class: 'btn', type: 'button', text: '내 캘린더에 추가' });
+      cal.addEventListener('click', downloadIcs);
+      actions.append(cal, el('a', { class: 'btn green', href: EVENT.placeUrl, target: '_blank', rel: 'noopener noreferrer', text: '후보 장소 보기' }));
+      root.append(actions);
+    });
+  }
+
+  const ACTIONS = { mail: showGuestbook, menu: showMenu, info: showInfo };
+  function handleAction(target) { const fn = ACTIONS[target.dataset.action]; if (fn) fn(); }
+
+  scene.addEventListener('click', (e) => {
+    if (!opened) { open(); return; }
+    const target = e.target.closest('[data-action]');
+    if (target) handleAction(target);
+  });
+  scene.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !opened) { e.preventDefault(); open(); } });
+  dock.addEventListener('click', (e) => { const t = e.target.closest('[data-action]'); if (t) handleAction(t); });
+  scene.addEventListener('pointermove', (e) => {
+    if (!opened || e.pointerType !== 'mouse') return;
+    const x = e.clientX / window.innerWidth - .5;
+    const y = e.clientY / window.innerHeight - .5;
+    stage.style.setProperty('--rz', (x * -3).toFixed(2) + 'deg');
+    stage.style.setProperty('--tilt', (CAMERA.open.tilt + y * 3).toFixed(2) + 'deg');
+  });
+
+  function startSnow() {
+    const canvas = document.getElementById('snow');
+    const ctx = canvas.getContext('2d');
+    if (!ctx || reduceMotion) return;
+    const COUNT = matchMedia('(pointer: coarse)').matches ? 40 : 70;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let w = 0, h = 0;
+    const size = () => { w = canvas.width = innerWidth * dpr; h = canvas.height = innerHeight * dpr; };
+    size();
+    window.addEventListener('resize', size);
+    const flakes = Array.from({ length: COUNT }, () => ({ x: Math.random(), y: Math.random(), r: 1.5 + Math.random() * 3, vy: .0006 + Math.random() * .0008, ph: Math.random() * 6.28 }));
+    function tick(now) {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.globalAlpha = .85;
+      for (const f of flakes) {
+        f.y += f.vy;
+        if (f.y > 1.03) { f.y = -.03; f.x = Math.random(); }
+        ctx.beginPath();
+        ctx.arc((f.x + Math.sin(now / 1500 + f.ph) * .01) * w, f.y * h, f.r * dpr, 0, 6.283);
+        ctx.fill();
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  buildScene();
+  const post = document.getElementById('ddayPost');
+  if (post) post.textContent = ddayLabel();
+  layout();
+  window.addEventListener('resize', layout);
+  startSnow();
+  if (new URLSearchParams(location.search).get('grade') === 'off') document.body.classList.add('no-grade');
+  if (new URLSearchParams(location.search).has('open')) { tapHint.classList.add('hidden'); finishOpen(); }
+})();
+</script>
+</body>
+</html>
