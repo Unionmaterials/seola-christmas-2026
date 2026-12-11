@@ -5,6 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#5A64A8">
 <title>설아의 31번째 크리스마스 마을 · 초대장</title>
+<meta name="description" content="12월 23일(수) 오후 6시 30분, 설아의 31번째 생일 겸 크리스마스 파티에 초대합니다. 연포탕 &amp; 조개찜, 우체통에 축하 편지를 남겨주세요!">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="설아의 크리스마스 마을">
+<meta property="og:title" content="🎄 설아의 31번째 크리스마스에 초대합니다">
+<meta property="og:description" content="12월 23일(수) 오후 6시 30분 · 연포탕 &amp; 조개찜 · 카드를 열고 우체통에 축하 편지를 남겨주세요!">
+<meta property="og:url" content="https://unionmaterials.github.io/seola-christmas-2026/">
+<meta property="og:image" content="https://unionmaterials.github.io/seola-christmas-2026/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="눈 내리는 종이공예 크리스마스 마을과 HAPPY BIRTHDAY &amp; MERRY CHRISTMAS 가랜드">
+<meta property="og:locale" content="ko_KR">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Jua&family=Single+Day&display=swap" rel="stylesheet">
@@ -96,6 +108,17 @@
   @keyframes twinkle { from { opacity: .3; } to { opacity: 1; } }
 
   #snow { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+
+  /* ?og — clean frame for the KakaoTalk / link preview image */
+  .og-label { display: none; }
+  .og-shot .dock, .og-shot .toast, .og-shot .music-btn, .og-shot .tap-hint { display: none !important; }
+  .og-shot .og-label {
+    display: block; position: fixed; left: 50%; bottom: 5%; z-index: 6; transform: translateX(-50%) rotate(-1.5deg);
+    padding: 10px 34px 12px; text-align: center; white-space: nowrap; border-radius: 14px;
+    background: var(--paper); box-shadow: 0 5px 0 #C9965D, 0 10px 18px rgba(40,24,30,.35);
+  }
+  .og-label b { display: block; font-family: "Single Day"; font-weight: 400; font-size: 44px; line-height: 1.1; color: #5B4636; }
+  .og-label span { font-family: "Gaegu"; font-weight: 700; font-size: 26px; color: #2C7F41; }
 
   /* ---------- warm, milky colour grade (whole screen, above scene + snow, below UI) ---------- */
   .grade { position: fixed; inset: 0; z-index: 3; pointer-events: none; }
@@ -302,6 +325,7 @@
 <canvas id="snow" aria-hidden="true"></canvas>
 <div class="grade" aria-hidden="true"><div class="warm"></div><div class="milk"></div><div class="light"></div><div class="vignette"></div></div>
 <div class="tap-hint" id="tapHint">톡! 눌러서 마을 열기</div>
+<div class="og-label" aria-hidden="true"><b>설아의 31번째 크리스마스</b><span>12월 23일 (수) 오후 6:30 · 생일 &amp; 크리스마스 파티</span></div>
 <div class="toast hidden" id="toast">우체통 · 솥 · 표지판을 눌러보세요!</div>
 
 <nav class="dock hidden" id="dock" aria-label="초대장 메뉴">
@@ -1393,6 +1417,7 @@
   layout();
   window.addEventListener('resize', layout);
   startSnow();
+  if (new URLSearchParams(location.search).has('og')) document.body.classList.add('og-shot');
   if (new URLSearchParams(location.search).get('grade') === 'off') document.body.classList.add('no-grade');
   if (new URLSearchParams(location.search).has('open')) { tapHint.classList.add('hidden'); finishOpen(); }
 })();
