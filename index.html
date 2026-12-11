@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#5A64A8">
 <title>설아의 31번째 크리스마스 마을 · 초대장</title>
 <meta name="description" content="12월 23일(수) 오후 6시 30분, 설아의 31번째 생일 겸 크리스마스 파티에 초대합니다. 연포탕 &amp; 조개찜, 우체통에 축하 편지를 남겨주세요!">
@@ -34,7 +34,7 @@
   /* ---------- 3D stage ---------- */
   .scene {
     position: fixed; inset: 0; overflow: hidden;
-    perspective: calc(var(--W) * 1.35); perspective-origin: 50% 42%;
+    perspective: calc(var(--W) * 1.35); perspective-origin: 50% calc(50% - var(--H) * .075);
     background: radial-gradient(120% 90% at 50% 45%, #6E78B6 0%, #535C9C 55%, #3E4580 100%);
     user-select: none; -webkit-tap-highlight-color: transparent;
   }
@@ -186,10 +186,15 @@
   }
 
   /* ---------- modal: cute fonts ---------- */
-  .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 12px; background: rgba(20, 18, 50, .55); }
+  .modal {
+    position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100%); z-index: 20;
+    display: grid; place-items: center; padding: 10px; background: rgba(20, 18, 50, .55);
+  }
+  .modal.kb { place-items: start center; }
+  .modal.kb .letter { animation: none; }
   .modal[hidden] { display: none; }
   .letter {
-    position: relative; width: min(560px, 94vw); max-height: 92vh; overflow: auto;
+    position: relative; width: min(560px, 94vw); max-height: calc(var(--vv-h, 100vh) - 20px); overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
     padding: 26px 26px 22px; transform: rotate(-.6deg); font-size: 19px; font-weight: 700;
     animation: pop .35s cubic-bezier(.2, 1.4, .4, 1);
   }
@@ -242,20 +247,31 @@
   .info-row b { font-family: "Single Day"; font-weight: 400; font-size: 21px; min-width: 64px; color: var(--green); }
   .dday { font-family: "Single Day"; font-size: 52px; color: var(--red); line-height: 1; margin: 4px 0 6px; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
-
-  /* ---------- landscape gate ---------- */
-  .rotate-gate {
-    position: fixed; inset: 0; z-index: 50; display: none;
-    flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 24px;
-    background: radial-gradient(120% 80% at 50% 40%, #4A5BA0, #232D58); color: #FFF7E3;
+  .letter:focus { outline: none; }
+  @media (max-width: 480px), (max-height: 480px) {
+    .letter { padding: 20px 16px 16px; font-size: 17px; }
+    .letter h2 { font-size: 27px; padding-right: 40px; }
+    .field label, .field .lbl { font-size: 19px; }
+    .field textarea { min-height: 70px; }
+    .menu-grid { gap: 8px; }
+    .dish strong { font-size: 25px; }
+    .dish span { font-size: 15px; }
   }
-  .rotate-gate .phone { width: 64px; height: 110px; border: 4px solid var(--yellow); border-radius: 14px; position: relative; animation: turn 2.4s ease-in-out infinite; }
-  .rotate-gate .phone::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 14px; height: 4px; margin-left: -7px; background: var(--yellow); border-radius: 2px; }
-  @keyframes turn { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-  .rotate-gate strong { font-family: "Single Day"; font-weight: 400; font-size: 30px; color: #FFE27A; }
-  .rotate-gate p { margin: 0; font-size: 19px; line-height: 1.6; }
-  @media (orientation: portrait) and (max-width: 900px), (orientation: portrait) and (pointer: coarse) {
-    .rotate-gate { display: flex; }
+
+  /* ---------- portrait phones: title on top, buttons at the bottom ---------- */
+  .portrait-title { display: none; }
+  @media (orientation: portrait) {
+    .portrait-title {
+      display: block; position: fixed; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 54px); z-index: 4;
+      width: max-content; max-width: 88vw; padding: 10px 24px 12px; text-align: center; border-radius: 14px;
+      transform: translateX(-50%) rotate(-1.5deg); transition: opacity .6s;
+      background: var(--paper); box-shadow: 0 5px 0 #C9965D, 0 10px 16px rgba(20,16,50,.35);
+    }
+    .portrait-title b { display: block; font-family: "Single Day"; font-weight: 400; font-size: clamp(24px, 7.4vw, 34px); line-height: 1.15; color: #5B4636; }
+    .portrait-title span { font-family: "Gaegu"; font-weight: 700; font-size: clamp(16px, 4.6vw, 21px); color: #2C7F41; }
+    .dock { top: auto; right: auto; left: 50%; transform: translateX(-50%); bottom: max(18px, env(safe-area-inset-bottom)); gap: 10px; width: max-content; }
+    .chip { font-size: 18px; padding: 8px 16px 9px; white-space: nowrap; }
+    body .toast { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 62px); white-space: nowrap; font-size: 18px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .flame, .steam, .twinkle, .stage.opened .garland, .tap-hint { animation: none; }
@@ -326,6 +342,7 @@
 <div class="grade" aria-hidden="true"><div class="warm"></div><div class="milk"></div><div class="light"></div><div class="vignette"></div></div>
 <div class="tap-hint" id="tapHint">톡! 눌러서 마을 열기</div>
 <div class="og-label" aria-hidden="true"><b>설아의 31번째 크리스마스</b><span>12월 23일 (수) 오후 6:30 · 생일 &amp; 크리스마스 파티</span></div>
+<div class="portrait-title hidden" id="portraitTitle" aria-hidden="true"><b>설아의 31번째 크리스마스</b><span>12월 23일 (수) 오후 6:30</span></div>
 <div class="toast hidden" id="toast">우체통 · 솥 · 표지판을 눌러보세요!</div>
 
 <nav class="dock hidden" id="dock" aria-label="초대장 메뉴">
@@ -344,7 +361,7 @@
 </button>
 
 <div class="modal" id="modal" hidden>
-  <div class="letter" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="letter" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <svg class="bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="98" height="98" rx="2" fill="#FFFDF6" filter="url(#crumple)"/></svg>
     <span class="tape" style="left:34px; transform:rotate(-6deg)"></span>
     <button class="close" type="button" id="modalClose" aria-label="닫기">×</button>
@@ -352,11 +369,6 @@
   </div>
 </div>
 
-<div class="rotate-gate" role="alertdialog" aria-labelledby="gateTitle">
-  <div class="phone" aria-hidden="true"></div>
-  <strong id="gateTitle">휴대폰을 가로로 돌려주세요</strong>
-  <p>이 초대장은 <b>가로 화면 전용</b>이에요.<br>화면 회전 잠금이 켜져 있다면 꺼주세요.</p>
-</div>
 
 <script>
 (function invitation() {
@@ -965,7 +977,7 @@
 
   /* ---------- camera / open animation ---------- */
   const OPEN_MS = 2800;
-  const CAMERA = { closed: { tilt: 54, s: .42, rz: -10, ty: -.12, tz: 0 }, open: { tilt: 70, s: 1, rz: 0, ty: .28, tz: -.7 } };
+  const CAMERA = { closed: { tilt: 54, s: .42, rz: -10, ty: -.12, tz: 0 }, closedPortrait: { tilt: 50, s: .62, rz: -8, ty: -.1, tz: 0 }, open: { tilt: 70, s: 1, rz: 0, ty: .28, tz: -.7 } };
   const camParam = new URLSearchParams(location.search).get('cam');
   if (camParam) { const [tilt, ty, tz] = camParam.split(',').map(Number); Object.assign(CAMERA.open, { tilt, ty, tz }); }
   let progress = 0;
@@ -977,8 +989,10 @@
   const easeInOut = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const easeOutBack = (t) => { const c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
 
+  let isPortrait = false;
   function layout() {
-    H = Math.round(window.innerHeight * 1.08);
+    H = Math.round(Math.min(window.innerHeight * 1.08, window.innerWidth * 1.05));
+    isPortrait = window.innerHeight > window.innerWidth;
     const W = Math.round(Math.max(window.innerWidth * 1.4, H * 1.6));
     const root = document.documentElement.style;
     root.setProperty('--W', W + 'px');
@@ -989,7 +1003,7 @@
   function render(p) {
     const cardT = easeOutBack(clamp01(p / .78));
     const cam = easeInOut(clamp01(p));
-    const c = CAMERA.closed;
+    const c = isPortrait ? CAMERA.closedPortrait : CAMERA.closed;
     const o = CAMERA.open;
     const set = (k, v) => stage.style.setProperty(k, v);
     set('--a', (-180 + 90 * cardT) + 'deg');
@@ -1010,6 +1024,7 @@
     scene.classList.remove('closed');
     scene.setAttribute('aria-label', '크리스마스 마을');
     dock.classList.remove('hidden');
+    document.getElementById('portraitTitle').classList.remove('hidden');
     musicBtn.classList.remove('hidden');
     updateButton();
     toast.classList.remove('hidden');
@@ -1018,7 +1033,6 @@
   function open() {
     if (opened || animating) return;
     tapHint.classList.add('hidden');
-    tryLandscapeLock();
     music.autoStart();
     if (reduceMotion) { finishOpen(); return; }
     animating = true;
@@ -1032,15 +1046,6 @@
       finishOpen();
     }
     requestAnimationFrame(frame);
-  }
-  async function tryLandscapeLock() {
-    if (!matchMedia('(pointer: coarse)').matches || !document.documentElement.requestFullscreen) return;
-    try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-      if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape');
-    } catch (err) {
-      console.info('landscape lock unavailable:', err && err.name);
-    }
   }
 
   /* ---------- guestbook store: Supabase when configured, this browser only otherwise ---------- */
@@ -1212,10 +1217,37 @@
     modalBody.replaceChildren();
     build(modalBody);
     modal.hidden = false;
-    const first = modal.querySelector('input, textarea, a, button:not(.close)');
-    (first || document.getElementById('modalClose')).focus();
+    syncViewport();
+    /* on phones, focusing a field would pop the keyboard immediately — focus the letter instead */
+    const first = touchDevice ? null : modal.querySelector('input, textarea, a, button:not(.close)');
+    (first || modal.querySelector('.letter')).focus({ preventScroll: true });
   }
-  function closeModal() { modal.hidden = true; if (lastFocus) lastFocus.focus(); }
+  function closeModal() {
+    modal.hidden = true;
+    if (lastFocus && !touchDevice) lastFocus.focus();
+    layout();
+  }
+
+  const touchDevice = matchMedia('(pointer: coarse)').matches;
+  function syncViewport() {
+    const vv = window.visualViewport;
+    const height = vv ? vv.height : window.innerHeight;
+    const top = vv ? vv.offsetTop : 0;
+    const root = document.documentElement.style;
+    root.setProperty('--vv-h', Math.round(height) + 'px');
+    root.setProperty('--vv-top', Math.round(top) + 'px');
+    modal.classList.toggle('kb', touchDevice && height < window.screen.height * .6);
+  }
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', syncViewport);
+    visualViewport.addEventListener('scroll', syncViewport);
+  }
+  window.addEventListener('resize', syncViewport);
+  modal.addEventListener('focusin', (e) => {
+    if (!e.target.matches('input[type=text], textarea')) return;
+    setTimeout(() => { syncViewport(); e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 320);
+  });
+  syncViewport();
   document.getElementById('modalClose').addEventListener('click', closeModal);
   modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) closeModal(); });
@@ -1415,7 +1447,7 @@
   const post = document.getElementById('ddayPost');
   if (post) post.textContent = ddayLabel();
   layout();
-  window.addEventListener('resize', layout);
+  window.addEventListener('resize', () => { if (modal.hidden) layout(); });
   startSnow();
   if (new URLSearchParams(location.search).has('og')) document.body.classList.add('og-shot');
   if (new URLSearchParams(location.search).get('grade') === 'off') document.body.classList.add('no-grade');
