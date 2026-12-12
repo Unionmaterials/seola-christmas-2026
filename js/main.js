@@ -1,0 +1,702 @@
+/* 마을 진행: 카메라, 조작, 이벤트 */
+import * as THREE from 'three';
+import { PAPER, CAST, LINES, STAR_HINTS, STAR_TOTAL, ATTEND } from './config.js';
+import { MAT, bendDrop } from './paper.js';
+import { buildWorld, walkable, onIce, PLACE } from './world.js';
+import { loadCast, Sticker, makeStarPiece, Bits, Fireworks, Snowfall, Footprints } from './actors.js';
+import { createCard, SEA_FIT, CARD_FRONT } from './card.js';
+import { seaplane } from './props.js';
+import { createAudio } from './audio.js';
+import { setupCover } from './cover.js';
+import { createTalk, createModals, guestbook, ddayLabel, touchDevice } from './ui.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+const backOut = (t) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+if (touchDevice) document.body.classList.add('touch');
+
+/* 종이 위 글자는 글꼴이 준비된 다음에 그려야 해요 */
+async function fontsReady() {
+  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789'], ['400 60px Jua', '31 극비']];
+  await Promise.race([Promise.all(jobs.map(([f, t]) => document.fonts.load(f, t).catch(() => null))), wait(4000)]);
+}
+
+async function start() {
+  await fontsReady();
+  const art = await loadCast();
+
+  /* ---------- 화면 ---------- */
+  const canvasEl = $('view');
+  const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
+  let pixelRatio = Math.min(devicePixelRatio || 1, touchDevice ? 1.75 : 2);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog('#D9B3BD', 30, 78);
+  const camera = new THREE.PerspectiveCamera(40, 1, .6, 460);
+  const hemi = new THREE.HemisphereLight('#fff', '#ccc', 2);
+  const sun = new THREE.DirectionalLight('#fff', 1.8);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(touchDevice ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 22, bottom: -16, near: 1, far: 70 });
+  sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; sun.shadow.radius = 3;
+  scene.add(hemi, sun, sun.target);
+
+  /* 마을 조각은 stage에 모아서, 카드가 열릴 때 한꺼번에 일으켜 세워요 */
+  const stage = new THREE.Group(); scene.add(stage);
+  const world = buildWorld(stage, { dday: ddayLabel() });
+  scene.add(world.heaven.dome, world.heaven.group);
+  const card = createCard(scene, $('coverCard'));
+  const plane = seaplane(); scene.add(plane.root);
+  const bits = new Bits(scene), snow = new Snowfall(scene, touchDevice ? 170 : 300), prints = new Footprints(scene);
+  const sparks = new Fireworks(scene, touchDevice ? 1800 : 2600);
+  const CONFETTI = [PAPER.red, PAPER.yellow, PAPER.blue, PAPER.green, PAPER.pink, PAPER.orange, '#FFFDF6'];
+
+  /* ---------- 노을 / 낮 ---------- */
+  const MOODS = {
+    dusk: { top: '#656EB2', mid: '#9C93C9', low: '#F2C2AC', fog: '#CDB0C6', sky: '#D6D3FA', ground: '#C4A3AE', hemi: 2.15, sunColor: '#FFDDB8', sun: 1.45, glow: 1, paper: '#F4EBF3', snow: .9 },
+    night: { top: '#262C63', mid: '#474A8C', low: '#A9809F', fog: '#75689B', sky: '#A9ACE8', ground: '#7F6C8E', hemi: 1.5, sunColor: '#B9C2FF', sun: .85, glow: 1.25, paper: '#D9D3EC', snow: .9 },
+    day: { top: '#83BFEA', mid: '#BDE0F5', low: '#FFF3DF', fog: '#DDEBF5', sky: '#FFFFFF', ground: '#E6DCCB', hemi: 2.35, sunColor: '#FFF3DC', sun: 1.75, glow: .25, paper: '#FFFFFF', snow: .95 }
+  };
+  const mood = {}; Object.entries(MOODS.dusk).forEach(([k, v]) => { mood[k] = typeof v === 'string' ? new THREE.Color(v) : v; });
+  let moodName = params.has('day') ? 'day' : 'dusk', lit = false, litLevel = 0;
+  const tmpColor = new THREE.Color();
+  function applyMood(q) {
+    Object.entries(MOODS[clock < showEnd + 2 ? 'night' : moodName]).forEach(([k, v]) => { if (typeof v === 'string') mood[k].lerp(tmpColor.set(v), q); else mood[k] += (v - mood[k]) * q; });
+    const u = world.heaven.uniforms;
+    u.top.value.copy(mood.top); u.mid.value.copy(mood.mid); u.low.value.copy(mood.low);
+    scene.fog.color.copy(mood.fog);
+    hemi.color.copy(mood.sky); hemi.groundColor.copy(mood.ground); hemi.intensity = mood.hemi + sparks.flash * .35;
+    sun.color.copy(mood.sunColor); sun.intensity = mood.sun;
+    world.glows.forEach(([m, base]) => { m.opacity = base * mood.glow; });
+    world.heaven.halo.material.opacity = .5 * mood.glow;
+    world.fire.light.intensity = 6 + 10 * mood.glow;
+    Object.values(world.heaven.mats).forEach((m) => { if (m !== world.heaven.mats.glow) m.color.copy(mood.paper); });
+    cast.forEach((s) => { s.face.color.copy(mood.paper); s.kraft.color.copy(mood.paper); });
+  }
+  document.body.classList.toggle('day', moodName === 'day');
+
+  /* ---------- 캐릭터 ---------- */
+  const SPOTS = Object.fromEntries(['seola', 'puppy', 'bird'].map((id) => [id, [PLACE[id].x, PLACE[id].z]]));
+  const cast = [];
+  let player = null;
+  const npcs = {};
+  const pos = { ...PLACE.dock }, vel = { x: 0, z: 0 };
+
+  /* ---------- 별 조각 ---------- */
+  const stars = {};
+  const starSpots = { pine: null, ice: [-11.6, 6.6], snowman: null };
+  let found = 0, told = false, wished = false;
+  const met = {};
+  Object.entries(starSpots).forEach(([id, p]) => {
+    const s = { id, taken: false, mesh: null };
+    if (p) { s.mesh = makeStarPiece(); s.mesh.position.set(p[0], .95, p[1]); s.mesh.visible = false; scene.add(s.mesh); s.x = p[0]; s.z = p[1]; }
+    stars[id] = s;
+  });
+  function dropStar(id, x, z) {
+    const s = stars[id];
+    s.mesh = makeStarPiece(); s.x = x; s.z = z; s.born = clock;
+    s.mesh.position.set(x, 3, z); scene.add(s.mesh);
+  }
+  function takeStar(s) {
+    s.taken = true; scene.remove(s.mesh); found++;
+    audio.pick(); bits.burst([s.x, 1.2, s.z], 26, [PAPER.yellow, '#FFE9B0', '#FFFDF6'], { speed: 3, life: 1.2 });
+    player.hop(.7, true);
+    const el = $('starCount'); el.querySelector('span').textContent = `${found} / ${STAR_TOTAL}`;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+    tip(found === STAR_TOTAL ? '별 조각을 다 모았어요! 트리에 달아 주세요' : `별 조각을 찾았어요! 이제 ${STAR_TOTAL - found}개 남았어요`);
+  }
+  const hint = () => { const left = Object.values(stars).find((s) => !s.taken); return left ? STAR_HINTS[left.id] : ''; };
+
+  /* ---------- 소리 · 말풍선 · 창 ---------- */
+  const audio = createAudio((on) => { const b = $('musicBtn'); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기'); });
+  const talk = createTalk({ onBlip: (p) => audio.blip(p) });
+  let letters = [];
+  const modals = createModals({
+    onOpen() { audio.paper(); release(); },
+    onClose() { canvasEl.focus({ preventScroll: true }); },
+    onLetters(list) { letters = list; world.setGifts(list.length); },
+    onSent() { audio.pick(); bits.burst([PLACE.mail.x, 2.4, PLACE.mail.z], 60, CONFETTI, { speed: 4.5 }); }
+  });
+  guestbook.list().then((list) => { letters = list; world.setGifts(list.length); }).catch((e) => console.warn('편지를 못 불러왔어요', e));
+
+  let tipTimer = 0;
+  function tip(text, ms = 4200) { const el = $('tip'); el.textContent = text; el.classList.remove('hidden'); clearTimeout(tipTimer); tipTimer = setTimeout(() => el.classList.add('hidden'), ms); }
+
+  /* ---------- 말 걸기 · 살펴보기 ---------- */
+  let busy = false, focusOn = null;
+  async function scene_(at, fn) {   /* 카메라가 다가가고, 끝나면 조작을 돌려줘요 */
+    if (busy) return;
+    busy = true; focusOn = at; release();
+    try { await fn(); } catch (e) { console.error(e); } finally { busy = false; focusOn = null; }
+  }
+  const isSeola = () => player.id === 'seola';
+  function npcTalk(id) {
+    const npc = npcs[id], L = LINES[id];
+    npc.lookX = clamp((pos.x - npc.root.position.x) * .3, -.5, .5);
+    player.lookX = clamp((npc.root.position.x - pos.x) * .3, -.5, .5);
+    npc.hop(.45);
+    return scene_({ x: (pos.x + npc.root.position.x) / 2, z: (pos.z + npc.root.position.z) / 2 }, async () => {
+      let lines;
+      if (wished) lines = L.party;
+      else if (lit) lines = L.lit;
+      else if (found === STAR_TOTAL) lines = L.ready;
+      else if (!met[id]) {
+        lines = isSeola() && L.toSeola ? [...L.toSeola] : [...L.first];
+        if (isSeola() && !told) lines.push('그런데 트리 꼭대기 별이 세 조각으로 흩어졌어.', '마을을 돌면서 같이 찾아보자!');
+      } else lines = [...L.hint, hint()];
+      met[id] = true;
+      if (id === 'seola' || isSeola()) told = true;
+      await talk.say(id, lines);
+      npc.lookX = 0; player.lookX = 0;
+    });
+  }
+  function treeAction() {
+    return scene_({ x: 0, z: PLACE.tree.z + 4, far: true }, async () => {
+      if (!lit && found === STAR_TOTAL) { await lightTree(); return; }
+      const lines = lit ? LINES.tree.lit : [...LINES.tree.empty, `별 조각을 ${STAR_TOTAL - found}개 더 찾으면 달 수 있어요.`];
+      const pick = await talk.say('', lines, [['gift', '편지 선물 열기'], ['bye', '그만 보기']]);
+      if (pick !== 'gift') return;
+      if (!letters.length) { await talk.say('', ['아직 도착한 편지가 없어요. 우체통에 첫 번째 편지를 넣어 주세요!']); return; }
+      let i = Math.floor(Math.random() * letters.length), again = true;
+      while (again) {
+        const l = letters[i++ % letters.length];
+        audio.pop(); bits.burst([pos.x, 1.6, pos.z - 1], 18, CONFETTI, { speed: 2.5, life: 1.2 });
+        again = await talk.say(`${l.name} · ${ATTEND[l.attend] || ''}`, [l.message], [['next', '다음 편지'], ['', '닫기']]) === 'next';
+      }
+    });
+  }
+  async function lightTree() {
+    await talk.say('', ['흩어진 별 조각 세 개를 하나로 모아서... 트리 꼭대기에 달았어요!']);
+    audio.fanfare();
+    const s = world.tree.star; s.visible = true; world.tree.halo.visible = true;
+    await tween(1.5, (t) => { const q = ease(t); s.position.set(pos.x * (1 - q), 1.5 + (7.85 - 1.5) * q + Math.sin(q * Math.PI) * 1.6, (pos.z - PLACE.tree.z) * (1 - q)); s.rotation.y = t * Math.PI * 6; s.scale.setScalar(.35 + .65 * q); });
+    s.rotation.y = 0; lit = true;
+    bits.burst([0, 8, PLACE.tree.z + .4], 90, [PAPER.yellow, '#FFE9B0', '#FFFDF6'], { speed: 6, life: 2.4 });
+    everyone((c) => c.hop(1, true));
+    await wait(700); for (let i = 0; i < 4; i++) setTimeout(launchOne, i * 380);
+    await wait(1300);
+    popUp(world.cakeHolder, 0); audio.pop();
+    world.colliders.push({ ...PLACE.cake, r: 1.45 });
+    if (Math.hypot(pos.x, pos.z - PLACE.cake.z) < 2) { pos.x = 0; pos.z = PLACE.cake.z + 2; vel.x = vel.z = 0; }
+    await wait(900);
+    await talk.say(npcs.seola ? 'seola' : 'puppy', ['트리에 불이 들어왔어!', '어? 케이크도 나타났다. 얼른 촛불 끄러 가자!']);
+  }
+  function cakeAction() {
+    return scene_({ x: 0, z: PLACE.cake.z + .6 }, async () => {
+      if (wished) { const p = await talk.say('', ['31번째 생일 케이크예요. 촛불을 다시 켤까요?'], [['yes', '다시 켜기'], ['', '그냥 두기']]); if (!p) return; world.cake.flames.forEach((f) => { f.visible = true; }); audio.pop(); wished = false; return; }
+      const p = await talk.say('', ['초가 두 개 꽂혀 있어요. 하나, 둘, 셋 하면...'], [['yes', '후~ 불기'], ['', '조금 이따가']]);
+      if (!p) return;
+      audio.blow(); await wait(380);
+      world.cake.flames.forEach((f) => { f.visible = false; });
+      wished = true; audio.birthday();
+      bits.burst([0, 3, PLACE.cake.z + .2], 140, CONFETTI, { speed: 6.5, up: 4, life: 3.2 });
+      everyone((c) => c.hop(1.1, true));
+      await wait(1500);
+      await watchSky();
+      everyone((c) => c.hop(1, true));
+    });
+  }
+
+  /* ---------- 불꽃놀이 ---------- */
+  const SHOW_SEC = 60;                 /* 마을로 돌아온 뒤에도 불꽃놀이가 이어지는 시간(초) */
+  const SHAPES = ['ball', 'n31', 'ball', 'heart', 'ring', 'name', 'ball', 'star'];
+  let showEnd = -99, showNext = 0, shown = 0, skyView = false, leaveSky = null, skyAt = 0, camSpeed = 7;
+  function launchOne() {
+    const shape = SHAPES[shown++ % SHAPES.length], bright = ['#FF3B2E', '#FFB81F', '#2FB9FF', '#4BE05A', '#FF5FA8', '#FF8A2B', '#A06BFF'];
+    const c = shape === 'heart' ? '#FF4F86' : shape === 'star' ? '#FFC02E' : bright[Math.floor(Math.random() * 7)], special = shape === 'name' || shape === 'n31', narrow = clamp(aspect / 1.6, .3, 1);
+    sparks.scale = clamp(aspect * .95, .46, 1);      /* 세로 화면에서는 글자가 잘리지 않게 작게 */
+    /* 하늘을 볼 때는 높이, 마을로 돌아오면 지붕 너머로 낮게 터져요 */
+    const x = look.x + (Math.random() - .5) * (special ? (aspect < .8 ? 3 : 14) : 44) * narrow;
+    if (skyView) sparks.launch(x, 21 + Math.random() * 13, -34, [special ? '#FFE27A' : c, '#FFF6DC'], shape);
+    else sparks.launch(x, 7.5 + Math.random() * 4, -30, [special ? '#FFE27A' : c, '#FFF6DC'], shape);
+  }
+  function runShow() {
+    if (skyView) showEnd = clock + SHOW_SEC;
+    if (clock > showEnd || clock < showNext) return;
+    launchOne();
+    showNext = clock + (skyView ? .3 + Math.random() * .42 : .85 + Math.random() * 1);
+  }
+  /* 화면이 하늘로 올라가고, 누르면 화면만 돌아와요. 불꽃은 계속돼요 */
+  async function watchSky() {
+    showEnd = clock + SHOW_SEC; showNext = clock + .5; shown = 0;
+    skyView = true; skyAt = performance.now(); camSpeed = 1.5;
+    document.body.classList.add('sky-view'); $('skyNote').hidden = false;
+    await new Promise((r) => { leaveSky = () => { if (performance.now() - skyAt > 1800) r(); }; });
+    leaveSky = null; skyView = false; camSpeed = 1.6;
+    document.body.classList.remove('sky-view'); $('skyNote').hidden = true;
+  }
+  $('skyNote').addEventListener('click', () => { if (leaveSky) leaveSky(); });
+  function snowmanAction() {
+    return scene_({ x: PLACE.man.x - .4, z: PLACE.man.z + .8 }, async () => {
+      if (stars.snowman.taken || stars.snowman.mesh) { await talk.say('눈사람', LINES.snowman.after); return; }
+      await talk.say('눈사람', LINES.snowman.gift);
+      dropStar('snowman', PLACE.man.x - 1.5, PLACE.man.z + 1.5); audio.pop();
+    });
+  }
+  const stallAction = () => scene_({ x: PLACE.stall.x - .8, z: PLACE.stall.z + .8 }, async () => {
+    const L = LINES.stall, p = await talk.say('붕어빵 가게', L.ask, [['bean', '팥 붕어빵'], ['cream', '슈크림 붕어빵']]);
+    audio.pick(); player.hop(.8, true); bits.burst([pos.x, 1.8, pos.z], 22, ['#D9913F', '#F2C078', '#FFF1DC'], { speed: 3, life: 1.3 });
+    await talk.say('붕어빵 가게', L[p]);
+  });
+  const iglooAction = () => scene_({ x: PLACE.igloo.x + 1.4, z: PLACE.igloo.z + .8 }, () => talk.say('이글루', LINES.igloo));
+  function shakePine(p) {
+    p.shake = 1; audio.rustle(); player.hop(.35);
+    for (let i = 0; i < 16; i++) bits.add([p.x + (Math.random() - .5) * 1.8, 1.6 + Math.random() * 1.6, p.z + Math.random() * .9], [(Math.random() - .5) * 1.5, 1, Math.random()], '#FFFFFF', { life: 1.5, size: 1.2, gravity: 5 });
+    if (p === world.pines[0] && !stars.pine.mesh && !stars.pine.taken) setTimeout(() => { dropStar('pine', p.x + 1.7, p.z + .7); audio.pop(); }, 420);
+  }
+  const everyone = (fn) => [player, ...Object.values(npcs)].forEach((c, i) => setTimeout(() => fn(c), i * 130));
+
+  const spots = [
+    { ...PLACE.mail, h: 2.9, r: 2.1, label: '편지 쓰기', run: () => modals.mail() },
+    { ...PLACE.sign, h: 3.7, r: 2.1, label: '일정 보기', run: () => modals.info() },
+    { ...PLACE.fire, h: 3.5, r: 2.7, label: '솥 들여다보기', run: () => modals.menu() },
+    { ...PLACE.stall, h: 4, r: 2.8, label: '붕어빵 사기', run: stallAction },
+    { ...PLACE.igloo, h: 2.6, r: 2.9, label: '이글루 엿듣기', run: iglooAction },
+    { ...PLACE.man, h: 3.1, r: 2.2, label: '눈사람에게 말 걸기', run: snowmanAction },
+    { ...PLACE.tree, h: 3.6, get r() { return this.hot() ? 5.4 : 4.4; }, label: () => (!lit && found === STAR_TOTAL ? '별 달기!' : '트리 보기'), hot: () => !lit && found === STAR_TOTAL, run: treeAction },
+    { ...PLACE.cake, h: 3.5, r: 2.9, label: () => (wished ? '케이크 보기' : '촛불 끄기'), on: () => world.cakeHolder.visible, run: cakeAction },
+    ...world.pines.filter((p) => walkable(p.x, p.z + 1)).map((p) => ({ x: p.x, z: p.z, h: 3 * p.s, r: p === world.pines[0] ? 2.5 : 1.6 + .3 * p.s, label: '나무 흔들기', weak: true, run: () => shakePine(p) }))
+  ];
+
+  /* ---------- 애니메이션 도우미 ---------- */
+  const tweens = new Set();
+  const tween = (sec, fn) => new Promise((done) => tweens.add({ t: 0, sec, fn, done }));
+  function popUp(obj, delay) {
+    obj.visible = false;
+    setTimeout(() => { obj.visible = true; tween(.75, (t) => { const q = backOut(t); obj.rotation.x = -1.35 * (1 - q); obj.scale.setScalar(Math.max(.01, .3 + .7 * q)); }).then(() => { obj.rotation.x = 0; obj.scale.setScalar(1); }); }, delay);
+  }
+
+  /* ---------- 조작 ---------- */
+  const keys = new Set();
+  const KEYMAP = { ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+  let mode = 'card', goal = null, near = null, press = null, zoom = 1, zoomGoal = 1, wide = false;
+  const stick = { on: false, x: 0, y: 0 };
+  const touches = new Map();
+  let pinch = null;
+  const ZOOM = { min: .58, max: 2.3 };
+  const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+  function release() { keys.clear(); goal = null; press = null; stick.on = false; stick.x = stick.y = 0; $('stick').classList.remove('on'); }
+  const free = () => mode === 'play' && !busy && !modals.open;
+  function act() {
+    if (mode === 'fly') { skipFlight(); return; }
+    if (leaveSky) { leaveSky(); return; }
+    if (talk.open) { talk.next(); return; }
+    if (!free()) return;
+    if (near) { const s = near; goal = null; s.run(); } else if (player.hop(1)) audio.pop();
+  }
+  addEventListener('keydown', (e) => {
+    if (modals.open || e.target.closest && e.target.closest('input, textarea, button')) return;
+    if (KEYMAP[e.code]) { if (free()) { keys.add(KEYMAP[e.code]); goal = null; } e.preventDefault(); }
+    else if (['Space', 'Enter', 'KeyE'].includes(e.code)) { e.preventDefault(); if (!e.repeat) act(); }
+  });
+  addEventListener('keyup', (e) => keys.delete(KEYMAP[e.code]));
+  addEventListener('blur', release);
+
+  const ray = new THREE.Raycaster(), v2 = new THREE.Vector2(), v3 = new THREE.Vector3();
+  function groundAt(cx, cy) {
+    v2.set(cx / innerWidth * 2 - 1, 1 - cy / innerHeight * 2); ray.setFromCamera(v2, camera);
+    const { origin: o, direction: d } = ray.ray;
+    if (d.y > -.02) return null;
+    let y = 0, t = 0;
+    for (let i = 0; i < 6; i++) { t = (y - o.y) / d.y; y = -bendDrop(o.z + d.z * t, camera.position.z); }
+    return { x: o.x + d.x * t, z: o.z + d.z * t };
+  }
+  function project(x, y, z) {
+    v3.set(x, y - bendDrop(z, camera.position.z), z).project(camera);
+    return { x: (v3.x + 1) / 2 * innerWidth, y: (1 - v3.y) / 2 * innerHeight, ahead: v3.z < 1 };
+  }
+  const allSpots = () => [...Object.values(npcs).map((n) => n.spot), ...spots].filter((s) => !s.on || s.on());
+  function spotAt(cx, cy) {
+    let best = null, score = 1;
+    allSpots().forEach((s) => {
+      const low = project(s.x, 0, s.z), top = project(s.x, s.h * .8, s.z), tall = low.y - top.y;
+      if (!low.ahead || tall < 8) return;
+      const dy = cy < top.y ? top.y - cy : cy > low.y ? cy - low.y : 0, d = Math.hypot(Math.abs(cx - low.x) / (tall * .55), dy / (tall * .3)) + (s.weak ? .15 : 0);
+      if (d < score) { score = d; best = s; }
+    });
+    return best;
+  }
+  canvasEl.addEventListener('pointerdown', (e) => {
+    canvasEl.focus({ preventScroll: true });
+    if (mode === 'fly') { skipFlight(); return; }
+    if (leaveSky) { leaveSky(); return; }
+    /* 두 손가락이면 걷기를 멈추고 확대·축소 */
+    if (e.pointerType === 'touch') {
+      if (e.isPrimary) { touches.clear(); pinch = null; }      /* 첫 손가락이면 남은 기록을 지워요 */
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2 && free()) { release(); pinch = { d: spread(), z: zoom }; wide = false; zoomGoal = zoom; return; }
+      if (touches.size > 1) return;
+    }
+    if (talk.open) { talk.next(); return; }
+    if (!free() || press) return;
+    try { canvasEl.setPointerCapture(e.pointerId); } catch { /* 이미 떨어진 손가락 */ }
+    press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), touch: e.pointerType !== 'mouse', moved: false };
+    if (!press.touch) { const s = spotAt(e.clientX, e.clientY); goal = s ? { spot: s, x: s.x, z: s.z } : groundAt(e.clientX, e.clientY); press.drag = !s; }
+  });
+  canvasEl.addEventListener('pointermove', (e) => {
+    if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { if (touches.size === 2) zoomGoal = clamp(pinch.z * pinch.d / spread(), ZOOM.min, ZOOM.max); return; }
+    if (!press || e.pointerId !== press.id) { if (free() && e.pointerType === 'mouse') canvasEl.style.cursor = spotAt(e.clientX, e.clientY) ? 'pointer' : ''; return; }
+    if (press.touch) {
+      const dx = e.clientX - press.x, dy = e.clientY - press.y, d = Math.hypot(dx, dy);
+      if (!press.moved && d < 9) return;
+      press.moved = true; goal = null;
+      const k = Math.min(1, d / 48), el = $('stick');
+      stick.on = true; stick.x = dx / d * k; stick.y = dy / d * k;
+      el.classList.add('on'); el.style.left = press.x + 'px'; el.style.top = press.y + 'px';
+      el.firstElementChild.style.transform = `translate(${stick.x * 40}px, ${stick.y * 40}px)`;
+    } else if (press.drag) { const g = groundAt(e.clientX, e.clientY); if (g) goal = g; }
+  });
+  const lift = (e) => {
+    touches.delete(e.pointerId);
+    if (pinch) { if (!touches.size) pinch = null; return; }
+    if (!press || e.pointerId !== press.id) return;
+    if (press.touch && !press.moved && e.type === 'pointerup') { const s = spotAt(e.clientX, e.clientY); goal = s ? { spot: s, x: s.x, z: s.z } : groundAt(e.clientX, e.clientY); }
+    press = null; stick.on = false; stick.x = stick.y = 0; $('stick').classList.remove('on');
+  };
+  canvasEl.addEventListener('pointerup', lift); canvasEl.addEventListener('pointercancel', lift);
+  canvasEl.addEventListener('wheel', (e) => { e.preventDefault(); if (mode === 'play') { zoomGoal = clamp(zoomGoal * (1 + Math.sign(e.deltaY) * .09), ZOOM.min, ZOOM.max); wide = false; } }, { passive: false });
+  ['gesturestart', 'gesturechange'].forEach((n) => document.addEventListener(n, (e) => e.preventDefault(), { passive: false }));
+  $('actBtn').addEventListener('click', act);
+  $('prompt').addEventListener('click', act);
+  $('musicBtn').addEventListener('click', () => audio.toggle());
+  $('skyBtn').addEventListener('click', () => { moodName = moodName === 'day' ? 'dusk' : 'day'; document.body.classList.toggle('day', moodName === 'day'); $('skyBtn').setAttribute('aria-label', moodName === 'day' ? '저녁으로 바꾸기' : '낮으로 바꾸기'); });
+  $('zoomBtn').addEventListener('click', () => { wide = !wide; $('zoomBtn').setAttribute('aria-label', wide ? '가까이 보기' : '마을 전체 보기'); });
+  $('dock').addEventListener('click', (e) => { const b = e.target.closest('[data-action]'); if (b && free()) modals[b.dataset.action](); });
+
+  /* ---------- 움직임 ---------- */
+  let stuck = 0, stepCount = 0;
+  function collide(p) {
+    const R = .45;
+    world.colliders.concat(Object.values(npcs).map((n) => ({ x: n.root.position.x, z: n.root.position.z, r: .55 }))).forEach((c) => {
+      const dx = p.x - c.x, dz = p.z - c.z;
+      if (c.r) { const d = Math.hypot(dx, dz), m = c.r + R; if (d < m && d > .001) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; } return; }
+      const cs = Math.cos(c.a), sn = Math.sin(c.a), lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ox = c.hx + R - Math.abs(lx), oz = c.hz + R - Math.abs(lz);
+      if (ox <= 0 || oz <= 0) return;
+      let nx = lx, nz = lz;
+      if (ox < oz) nx = Math.sign(lx || 1) * (c.hx + R); else nz = Math.sign(lz || 1) * (c.hz + R);
+      p.x = c.x + nx * cs + nz * sn; p.z = c.z - nx * sn + nz * cs;
+    });
+  }
+  function movePlayer(dt) {
+    let ix = 0, iz = 0;
+    if (free()) {
+      if (stick.on) { ix = stick.x; iz = stick.y; }
+      else if (keys.size) { ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); iz = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = Math.hypot(ix, iz) || 1; ix /= l; iz /= l; }
+      else if (goal) {
+        const dx = goal.x - pos.x, dz = goal.z - pos.z, d = Math.hypot(dx, dz);
+        if (goal.spot && d < goal.spot.r * .96) { const s = goal.spot; goal = null; vel.x *= .2; vel.z *= .2; s.run(); }
+        else if (d < .25) goal = null;
+        else { const k = Math.min(1, d / .9); ix = dx / d * k; iz = dz / d * k; }
+      }
+    }
+    const ice = onIce(pos.x, pos.z), grip = 1 - Math.exp(-dt * (ice ? 1.5 : 13)), top = ice ? 7.4 : 5.6;
+    vel.x += (ix * top - vel.x) * grip; vel.z += (iz * top - vel.z) * grip;
+    const before = { x: pos.x, z: pos.z }, p = { x: pos.x + vel.x * dt, z: pos.z + vel.z * dt };
+    collide(p); collide(p);
+    if (walkable(p.x, p.z)) { pos.x = p.x; pos.z = p.z; }
+    else if (walkable(p.x, pos.z)) { pos.x = p.x; vel.z *= .5; }
+    else if (walkable(pos.x, p.z)) { pos.z = p.z; vel.x *= .5; }
+    else { vel.x *= .5; vel.z *= .5; }
+    const gone = Math.hypot(pos.x - before.x, pos.z - before.z) / Math.max(dt, .001), speed = Math.min(Math.hypot(vel.x, vel.z), gone * 1.2);
+    if (goal && !press) { stuck = gone < 1 ? stuck + dt : 0; if (stuck > .5) { goal = null; stuck = 0; } }
+    const want = Math.hypot(ix, iz) > .05;
+    const stepped = player.update(dt, want || !ice ? speed : .2, vel.x / 5, clock);
+    player.root.position.set(pos.x, ice ? .06 : 0, pos.z);
+    if (stepped) { audio.step(ice); if (!ice && !(Math.abs(pos.x) < 1.4 && pos.z > 5)) prints.add(pos.x, pos.z, vel.x, vel.z); stepCount++; }
+  }
+
+  function findNear() {
+    near = null;
+    if (!free()) return;
+    let best = 9;
+    allSpots().forEach((s) => { const far = Math.hypot(s.x - pos.x, s.z - pos.z) / s.r; if (far >= 1) return; const d = far + (s.weak ? .25 : 0) - (s.hot && s.hot() ? 1 : 0); if (d < best) { best = d; near = s; } });
+  }
+  const promptEl = $('prompt'), actEl = $('actBtn');
+  let shownLabel = null;
+  function drawPrompt() {
+    const label = near ? (typeof near.label === 'function' ? near.label() : near.label) : null;
+    if (label !== shownLabel) {
+      shownLabel = label;
+      promptEl.hidden = !label;
+      promptEl.replaceChildren();
+      if (label) { const k = document.createElement('kbd'); k.textContent = 'Space'; promptEl.append(k, label); }
+      actEl.firstElementChild.textContent = label ? (label.length > 5 ? label.split(' ').slice(-2).join(' ') : label) : '점프';
+      actEl.classList.toggle('idle', !label);
+    }
+    if (!label) return;
+    const p = project(near.x, near.h, near.z), w = promptEl.offsetWidth / 2 + 8;
+    promptEl.style.transform = `translate(${clamp(p.x, w, innerWidth - w).toFixed(1)}px, ${clamp(p.y - 14, 120, innerHeight - 60).toFixed(1)}px) translate(-50%, -100%)`;
+  }
+
+  /* ---------- 카메라 ---------- */
+  const look = new THREE.Vector3(0, 2, 8), eye = new THREE.Vector3(0, 13, 34), wantLook = new THREE.Vector3(), wantEye = new THREE.Vector3();
+  let aspect = 1, introT = 0;
+  function resize() {
+    aspect = innerWidth / innerHeight;
+    renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = aspect; camera.fov = aspect < .8 ? 50 : 40; camera.updateProjectionMatrix();
+  }
+  addEventListener('resize', resize);
+  function cameraFor(target, z, far) {
+    const tall = aspect < .8 ? 1.12 : 1, d = 14.2 * z * tall, x = clamp(target.x, -13.5, 13.5);
+    /* 불꽃놀이가 이어지는 동안에는 하늘이 조금 더 보이게 고개를 들어요 */
+    wantLook.set(x, 2.15 + (far ? .7 : focusOn ? -1.1 : clock < showEnd ? 1.5 : 0), target.z - 1);
+    wantEye.set(x, 2.1 + 4.5 * z * tall + (z > 1.4 ? (z - 1.4) * 5 : 0), target.z + d);
+  }
+  function moveCamera(dt) {
+    if (mode === 'card') { pickQ += ((picking ? 1 : 0) - pickQ) * Math.min(1, dt * 2.4); cardPose(eye, look); }
+    else if (mode === 'fly') {
+      /* 카드 속으로 들어간 다음, 비행기를 눈으로 쫓아가요 */
+      introT = Math.min(1, introT + dt / 2.8);
+      const p = plane.root.position, near = ease(clamp((flyT - .55) / .45, 0, 1));
+      cameraFor(PLACE.dock, 1);
+      const home = v4.copy(wantLook);
+      const tallScreen = aspect < .8;
+      wantEye.lerpVectors(v3.set(p.x * (tallScreen ? .45 : .22), 9, tallScreen ? 53 : 45), v5.copy(wantEye), near);
+      wantLook.set(p.x * (tallScreen ? .92 : .6), 2.5 + (p.y - 3) * .36, clamp(p.z, -6, 20)).lerp(home, near * .85);
+      const q = 1 - Math.exp(-dt * 3);
+      flyEye.lerp(wantEye, q); flyLook.lerp(wantLook, q);
+      const d = ease(introT);
+      eye.lerpVectors(introEye, flyEye, d); look.lerpVectors(introLook, flyLook, d);
+      reveal(d);
+    } else if (skyView) {
+      camSpeed += (3 - camSpeed) * Math.min(1, dt * .4);
+      cameraFor({ x: 0, z: PLACE.cake.z }, 1);
+      wantLook.set(wantEye.x, wantEye.y + (aspect < .8 ? 10.5 : 11.5), wantEye.z - 34);
+      const q = 1 - Math.exp(-dt * camSpeed), far = v3.copy(look).sub(eye).setLength(36);
+      look.copy(eye).add(far); eye.lerp(wantEye, q); look.lerp(wantLook, q);
+    } else {
+      camSpeed += ((focusOn ? 4 : 7) - camSpeed) * Math.min(1, dt * .7);
+      zoom += ((wide ? 2.15 : zoomGoal) - zoom) * Math.min(1, dt * 4);
+      const t = focusOn || pos;
+      cameraFor(wide && !focusOn ? { x: pos.x * .35, z: clamp(pos.z, -2, 10) } : t, focusOn ? (focusOn.far ? 1.12 : .82) : zoom, focusOn && focusOn.far);
+      const q = 1 - Math.exp(-dt * camSpeed); eye.lerp(wantEye, q); look.lerp(wantLook, q);
+    }
+    camera.position.copy(eye); camera.lookAt(look); camera.updateMatrixWorld();
+    if (mode === 'card' && !$('coverWrap').hidden) card.pinFront(camera);
+    world.heaven.group.position.set(eye.x * .94, eye.y + heavenUp, eye.z);
+    /* 화면 위쪽에 달이 걸리도록 하늘 조각을 카메라 기울기에 맞춰요 */
+    const pitch = Math.atan2(look.y - eye.y, eye.z - look.z);
+    world.heaven.group.rotation.x = clamp(pitch + .285, -.5, .04);
+    const sky = world.heaven.uniforms;
+    sky.shift.value = Math.max(0, pitch + .285 - .04) / (camera.fov * Math.PI / 180); sky.slide.value = eye.x * .012; sky.aspect.value = aspect;
+    /* 확대·축소해도 안개와 '가까운 물건 비치기'가 카메라 거리에 맞게 따라가요 */
+    if (mode === 'card') { scene.fog.near = eye.distanceTo(look) * 1.5; fogSpan = 500; }
+    else {
+      const dist = clamp(Math.abs(wantEye.z - wantLook.z) - 1, 7, 40), k = Math.min(1, dt * (mode === 'fly' ? 1.6 : 5));
+      scene.fog.near += ((skyView ? 30 : mode === 'fly' ? 46 : dist * 2.11) - scene.fog.near) * k; fogSpan += (48 - fogSpan) * k;
+    }
+    scene.fog.far = scene.fog.near + fogSpan;
+    const narrow = clamp(aspect / 1.6, .3, 1.1);
+    world.heaven.moon.position.x = world.heaven.halo.position.x = 15.5 * narrow; world.heaven.moon.position.y = world.heaven.halo.position.y = aspect < .8 ? -2.5 : 1.4;
+    const cx = clamp(look.x, -10, 10), cz = look.z;
+    sun.target.position.set(cx, 0, cz - 2); sun.position.set(cx - 11, 22, cz + 14);
+  }
+  const introEye = new THREE.Vector3(), introLook = new THREE.Vector3(), flyEye = new THREE.Vector3(), flyLook = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
+  let fogSpan = 48, heavenUp = 0;
+
+  /* ---------- 종이카드: 닫힘(0) → 펼쳐짐(1) ---------- */
+  const OPEN_ANGLE = 1.78, smooth = (t) => { const q = clamp(t, 0, 1); return q * q * (3 - 2 * q); }, mix = (a, b, t) => a + (b - a) * t;
+  let cardOpen = 0, pickQ = 0, picking = false;
+  function cardPose(e, l) {
+    const q = smooth(cardOpen), tanV = Math.tan(camera.fov * Math.PI / 360), tanH = tanV * aspect, slim = clamp((aspect - .46) / 1.2, 0, 1);
+    const d = mix(mix(34, 50, slim) / tanH, mix(Math.max(mix(27, 40, slim) / tanH, 39 / tanV), Math.max(mix(22, 34, slim) / tanH, 25 / tanV), pickQ), q), el = mix(.95, mix(.6, .7, pickQ), q), az = mix(-.13, 0, q) + Math.sin(clock * .35) * .035;
+    /* 고르는 창이 아래에 뜨면, 마을이 위쪽에 크게 보이도록 다가가요 */
+    l.set(0, mix(-3, mix(7, 0, pickQ), q), mix(2, mix(3, aspect < .8 ? 22 : 15, pickQ), q));
+    e.set(l.x + Math.sin(az) * Math.cos(el) * d, l.y + Math.sin(el) * d, l.z + Math.cos(az) * Math.cos(el) * d);
+  }
+  function setCard(t) {
+    cardOpen = t;
+    const a = smooth(t / .78), rise = Math.max(.015, smooth((t - .22) / .5));
+    card.setAngle(OPEN_ANGLE * a + Math.sin(clamp((t - .7) / .3, 0, 1) * Math.PI) * .05);
+    stage.visible = t > .03; stage.scale.y = rise; stage.position.y = card.hingeY * (1 - rise);
+  }
+  /* 카드 속으로 들어가는 동안(0→1) 바다가 넓어지고 먼 마을과 하늘 장식이 나타나요 */
+  function reveal(q) {
+    world.water.group.scale.x = mix(SEA_FIT, 1, smooth(q * 1.4));
+    world.water.rows.forEach((r) => { r.visible = q > .12 || r.position.z < CARD_FRONT - 1.5; });
+    world.water.bed.visible = q > .12;
+    world.far.visible = q > .25; world.far.scale.y = Math.max(.02, backOut(clamp((q - .25) / .7, 0, 1)));
+    world.hung.forEach((h, i) => { h.visible = q > .3; h.position.y = 26 + 24 * (1 - smooth((q - .3 - (i % 5) * .04) / .54)); });
+    world.heaven.group.visible = q > .3; heavenUp = 34 * (1 - smooth((q - .3) / .7));
+    card.group.visible = q < .95; card.base.position.y = -7 * smooth(q * 2.2); card.setAngle(OPEN_ANGLE + (Math.PI - OPEN_ANGLE) * smooth(q * 1.5));
+  }
+
+  /* ---------- 수상비행기 ---------- */
+  const FLY_SEC = 8, WATER = -1.3, DOCK = [4.75, WATER, 17.6];
+  const route = new THREE.CatmullRomCurve3([[-40, 27, -20], [-19, 18.5, -4], [5, 13, 9], [22, 8.6, 16], [23.5, 2.6, 26], [14.5, WATER, 28.5], [7.4, WATER, 26], DOCK].map((p) => new THREE.Vector3(...p)), false, 'centripetal');
+  let flyT = 0, lastYaw = 0, roll = 0, splashed = false, landed = false, propSpeed = 0;
+  function dockPlane() { plane.root.position.set(...DOCK); plane.root.rotation.set(0, Math.PI, 0); flyT = 1; }
+  function updatePlane(dt) {
+    const p = plane.root.position;
+    if (mode !== 'fly' || landed) {
+      propSpeed += (0 - propSpeed) * Math.min(1, dt * 1.2); plane.prop.rotation.z += propSpeed * dt;
+      p.y = WATER + Math.sin(clock * 1.5) * .07; plane.root.rotation.set(Math.sin(clock * 1.1) * .015, Math.PI, Math.sin(clock * 1.3 + 1) * .025);
+      return;
+    }
+    flyT = Math.min(1, flyT + dt / FLY_SEC);
+    const u = 1 - Math.pow(1 - flyT, 1.75), t = route.getTangentAt(u);
+    route.getPointAt(u, p);
+    if (p.y < WATER) p.y = WATER;
+    const yaw = Math.atan2(t.x, t.z), turn = Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw)); lastYaw = yaw;
+    const wet = p.y < WATER + .25;
+    roll += (clamp(-turn / Math.max(dt, .001) * (wet ? .12 : .8), -.6, .6) - roll) * Math.min(1, dt * 4);
+    plane.root.rotation.set(-Math.asin(clamp(t.y, -1, 1)) * .6, yaw, roll);
+    propSpeed = mix(34, 10, flyT); plane.prop.rotation.z += propSpeed * dt;
+    const colors = ['#FFFFFF', '#DCEBFF', '#B2D0F7'];
+    if (wet && !splashed) { splashed = true; audio.splash(); [-1.4, 1.4].forEach((q) => bits.burst([p.x + q, WATER + .5, p.z], 45, colors, { speed: 6, up: 5, life: 1.5 })); }
+    if (wet && flyT < .97 && Math.random() < dt * 60) [-1.4, 1.4].forEach((q) => bits.add([p.x + Math.cos(yaw) * q - t.x * 1.8, WATER + .5, p.z - Math.sin(yaw) * q - t.z * 1.8], [(Math.random() - .5) * 3 - t.x, 2 + Math.random() * 2.5 * (1 - flyT) * 3, (Math.random() - .5) * 3 - t.z], colors[Math.floor(Math.random() * 3)], { life: .9, size: 1.2, gravity: 7 }));
+    if (flyT >= 1) { landed = true; stepOff(); }
+  }
+  function seatPlayer(dt) {
+    player.update(dt, 0, 0, clock); if (player.ghost) player.ghost.visible = false;
+    plane.root.updateMatrixWorld(); player.root.position.copy(plane.seat).applyMatrix4(plane.root.matrixWorld);
+    player.body.rotation.z += roll * .5;
+  }
+  let offing = false;
+  async function stepOff() {
+    $('skipBtn').hidden = true;
+    await tween(.45, () => {});
+    const from = player.root.position.clone(); offing = true; audio.pop();
+    await tween(.75, (t) => { const q = smooth(t); player.root.position.set(mix(from.x, pos.x, q), mix(from.y, 0, q) + Math.sin(t * Math.PI) * 1.9, mix(from.z, pos.z, q)); player.body.rotation.y = t * Math.PI * 2; });
+    audio.step(); bits.burst([pos.x, .3, pos.z], 24, ['#FFFDF6', PAPER.yellow, PAPER.pink], { speed: 2.6, life: 1 });
+    offing = false; introT = 1; reveal(1); mode = 'play'; camSpeed = 1.6; player.hop(.6);
+    document.body.classList.remove('on-cover'); welcome();
+  }
+  function skipFlight() {
+    if (mode !== 'fly' || landed || introT < .25) return;
+    audio.planeStop(); introT = 1; landed = true; splashed = true; dockPlane();
+    cameraFor(PLACE.dock, 1); flyEye.copy(wantEye); flyLook.copy(wantLook);
+    plane.root.updateMatrixWorld(); player.root.position.copy(plane.seat).applyMatrix4(plane.root.matrixWorld);
+    stepOff();
+  }
+
+  /* ---------- 매 프레임 ---------- */
+  let clock = 0, gateLift = 0, last = performance.now(), slow = 0, frames = 0;
+  function animateWorld(dt) {
+    world.train.update(clock);
+    world.hung.forEach((h, i) => { h.rotation.z = Math.sin(clock * .7 + i * 1.9) * .016 * h.userData.sway; h.rotation.y = Math.sin(clock * .35 + i * 1.3) * .5 * h.userData.sway; });
+    /* 문을 지나 광장에 들어서면 가랜드가 무대 막처럼 올라가요 */
+    gateLift += ((mode === 'play' && zoom < 1.75 && pos.z < 8.6 ? 1 : 0) - gateLift) * Math.min(1, dt * 3.2);
+    world.water.rows.forEach((r, i) => { r.position.x = Math.sin(clock * .55 + i * 1.7) * 1.1; r.position.y = -1.15 + Math.sin(clock * .9 + i) * .05; });
+    world.gate.rows.forEach((r, i) => { r.rotation.x = Math.sin(clock * 1.3 + i) * .07; r.rotation.z = Math.sin(clock * .8 + i * 2) * .006; r.position.y = [6.35, 5.15][i] + gateLift * 5.5; r.visible = gateLift < .97; });
+    world.fire.flames.forEach((f, i) => { const s = Math.sin(clock * (9 + i * 1.7) + i * 2); f.scale.set(1 - s * .06, 1 + s * .13, 1); });
+    world.cake.flames.forEach((f, i) => f.scale.set(1, 1 + Math.sin(clock * 11 + i * 2) * .14, 1));
+    litLevel += ((lit ? 1 : 0) - litLevel) * Math.min(1, dt * 2);
+    world.tree.lights.forEach((m, i) => { const tw = .5 + .5 * Math.sin(clock * 3 + i * 2.1), v = .38 + litLevel * (.45 + tw * .75); m.color.setRGB(v, v, v); });
+    world.tree.halo.material.opacity = lit ? .75 + Math.sin(clock * 2.4) * .2 : .4;
+    world.heaven.clouds.forEach((c, i) => { c.position.x = c.userData.x + Math.sin(clock * .05 + i * 2) * 2.5; c.rotation.z = Math.sin(clock * .4 + i) * .015; });
+    const st = (clock + 9) % 30 / 15;
+    world.heaven.sleigh.position.set(-44 + st * 70, 1.2 + Math.sin(st * 2.2) * 3, -60); world.heaven.sleigh.rotation.z = .1 - st * .06;
+    world.pines.forEach((p, i) => {
+      if (p.shake > 0) { p.shake = Math.max(0, p.shake - dt * 1.4); p.obj.rotation.z = Math.sin(p.shake * 26) * .13 * p.shake; }
+      else if (i === 0 && !stars.pine.mesh && !stars.pine.taken && clock % 3 < .5) { p.obj.rotation.z = Math.sin(clock * 34) * .025; if (Math.random() < dt * 14) bits.add([p.x + (Math.random() - .5), 1.4 + Math.random() * 1.6, p.z + .9], [0, 1, .3], PAPER.yellow, { life: .8, size: .8, gravity: 1 }); }
+      else p.obj.rotation.z = 0;
+    });
+    if (mode === 'play' && !stars.snowman.mesh && !stars.snowman.taken && clock % 2.4 < .6 && Math.random() < dt * 16) bits.add([PLACE.man.x + (Math.random() - .5) * .9, 2.8 + Math.random() * .4, PLACE.man.z + .3], [(Math.random() - .5) * .8, 1.6, .3], PAPER.yellow, { life: .9, size: .9, gravity: 1.2 });
+    Object.values(stars).forEach((s, i) => {
+      if (!s.mesh || s.taken || !player) return;
+      const rest = .95 + Math.sin(clock * 2.4 + i) * .13, age = s.born ? clock - s.born : 9;
+      s.mesh.position.y = age < 1 ? rest + (1 - age) * Math.abs(Math.cos(age * 7)) * 2 : rest;
+      s.mesh.userData.inner.rotation.y = clock * 1.8 + i;
+      if (mode === 'play' && age > .6 && !busy && Math.hypot(pos.x - s.x, pos.z - s.z) < 1) takeStar(s);
+    });
+  }
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const raw = (now - last) / 1000; last = now;
+    const dt = Math.min(raw, .05); clock += dt;
+    tweens.forEach((t) => { t.t = Math.min(1, t.t + dt / t.sec); t.fn(t.t); if (t.t >= 1) { tweens.delete(t); t.done(); } });
+    applyMood(Math.min(1, dt * 2.5));
+    animateWorld(dt);
+    updatePlane(dt);
+    if (player) {
+      if (mode !== 'fly') movePlayer(dt); else if (offing) player.update(0, 0, 0, clock); else seatPlayer(dt);
+      Object.values(npcs).forEach((n) => { if (talk.open && $('talkName').textContent === n.info.name && $('talkNext').hidden) n.talking = .1; n.update(dt, 0, 0, clock); if (!busy && Math.random() < dt * .07) n.hop(.4); });
+      findNear(); drawPrompt();
+      prints.update(dt);
+    }
+    moveCamera(dt);
+    runShow(); sparks.update(dt, () => audio.boom());
+    bits.update(dt); snow.update(dt, clock, { x: look.x, z: look.z + 3 });
+    renderer.render(scene, camera);
+    /* 느린 기기에서는 해상도를 조금 낮춰요 */
+    if (mode === 'play' && !document.hidden) { if (raw > .2) return; slow += raw > .031 ? 1 : 0; if (++frames >= 90) { if (slow > 55 && pixelRatio <= 1) sun.castShadow = false; if (slow > 55 && pixelRatio > 1) { pixelRatio = Math.max(1, pixelRatio - .35); renderer.setPixelRatio(pixelRatio); resize(); } slow = frames = 0; } }
+  }
+
+  /* ---------- 시작 흐름: 닫힌 카드 → 카드가 펼쳐지며 마을이 일어남 → 캐릭터 고르기 → 수상비행기로 도착 ---------- */
+  world.tree.star.visible = world.tree.halo.visible = false;
+  function enter(id, quick) {
+    Object.keys(CAST).forEach((key) => {
+      const s = new Sticker(key, art[key], key === id);
+      cast.push(s); scene.add(s.root);
+      if (key === id) { player = s; return; }
+      const [x, z] = SPOTS[key];
+      s.root.position.set(x, 0, z); npcs[key] = s;
+      s.spot = { x, z, h: s.info.height + .5, r: 2.6, label: `${s.info.name}에게 말 걸기`, run: () => npcTalk(key) };
+    });
+    $('picker').hidden = true; $('coverWrap').hidden = true;
+    Object.values(stars).forEach((s) => { if (s.mesh) s.mesh.visible = true; });
+    canvasEl.focus({ preventScroll: true });
+    plane.root.visible = true;
+    if (quick || reduceMotion) {
+      document.body.classList.remove('on-cover'); mode = 'play'; setCard(1); reveal(1); dockPlane();
+      world.pops.forEach((o) => { o.visible = true; }); cameraFor(pos, 1); eye.copy(wantEye); look.copy(wantLook); if (!quick) welcome(); return;
+    }
+    introEye.copy(eye); introLook.copy(look); introT = 0; mode = 'fly';
+    flyT = 0; lastYaw = Math.atan2(32, 24); flyEye.set(-8, 9, aspect < .8 ? 53 : 45); flyLook.set(-20, 9, -6);
+    audio.paper(); audio.plane(FLY_SEC);
+    Object.values(npcs).forEach((n, i) => popUp(n.root, 1500 + i * 250));
+    setTimeout(() => { if (mode === 'fly' && !landed) $('skipBtn').hidden = false; }, 1500);
+  }
+  $('skipBtn').addEventListener('click', skipFlight);
+  /* 카드가 펼쳐지면서 마을 조각이 앞에서부터 하나씩 일어서요 */
+  async function openCard() {
+    world.pops.slice().sort((a, b) => b.position.z - a.position.z).forEach((o, i) => popUp(o, 1150 + i * 38));
+    popUp(world.gifts, 2400);
+    await tween(reduceMotion ? .01 : 3.4, setCard);
+    await wait(reduceMotion ? 0 : 900);
+    picking = true; $('picker').hidden = false;
+  }
+  const welcome = () => tip(touchDevice ? '화면을 밀어서 걷고, 궁금한 걸 톡 눌러 보세요!' : '방향키나 마우스로 걷고, 스페이스로 말을 걸어 보세요!', 6500);
+  const order = ['bird', 'puppy', 'seola'];
+  order.forEach((id) => {
+    const b = document.createElement('button'), img = new Image(), name = document.createElement('b'), note = document.createElement('span');
+    b.type = 'button'; b.className = 'pick'; img.src = CAST[id].src; img.alt = ''; name.textContent = CAST[id].name; note.textContent = CAST[id].note;
+    b.append(img, name, note); b.addEventListener('click', () => enter(id), { once: true });
+    $('picks').append(b);
+  });
+
+  resize(); applyMood(1);
+  window.villageReady = true;
+  if (params.has('open') || params.has('og')) {
+    enter(CAST[params.get('who')] ? params.get('who') : 'bird', true);
+    const at = (params.get('at') || '').split(',').map(Number);
+    if (at.length === 2 && at.every(Number.isFinite)) { pos.x = at[0]; pos.z = at[1]; }
+    if (params.has('lit')) { found = STAR_TOTAL; lit = true; world.tree.star.visible = world.tree.halo.visible = world.cakeHolder.visible = true; world.colliders.push({ ...PLACE.cake, r: 1.45 }); Object.values(stars).forEach((s) => { s.taken = true; if (s.mesh) scene.remove(s.mesh); }); $('starCount').querySelector('span').textContent = `${STAR_TOTAL} / ${STAR_TOTAL}`; }
+    cameraFor(pos, 1); eye.copy(wantEye); look.copy(wantLook);
+    if (params.has('og')) document.body.classList.add('on-cover');
+  } else {
+    mode = 'card'; world.pops.forEach((o) => { o.visible = false; }); world.gifts.visible = false;
+    plane.root.visible = false; reveal(0); setCard(0);
+    $('loading').classList.add('hidden');
+    const cover = setupCover($('cover'), { reduceMotion, onReady: () => $('openBtn').classList.remove('hidden') });
+    setTimeout(() => cover.start(), 350);
+    $('coverWrap').addEventListener('click', (e) => { if (cover.running && e.target.id !== 'openBtn') cover.finish(); });
+    $('openBtn').addEventListener('click', () => {
+      audio.autoStart(); audio.paper();
+      $('openBtn').classList.add('hidden'); $('coverWrap').classList.add('leaving'); openCard();
+    }, { once: true });
+  }
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) window.village = { pos, stars, world, camera, renderer, scene, spots, npcs, watchSky, plane, card, setCard, get state() { return { mode, found, lit, wished, busy, near: shownLabel, goal, pixelRatio, skyView, zoom, showLeft: showEnd - clock }; } };
+  requestAnimationFrame((t) => { last = t; frame(t); });
+}
+
+start().catch((e) => { console.error(e); window.showFallback(); });
