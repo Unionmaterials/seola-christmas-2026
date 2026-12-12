@@ -579,7 +579,7 @@ async function start() {
   }
 
   /* ---------- 매 프레임 ---------- */
-  let clock = 0, gateLift = 0, last = performance.now(), slow = 0, frames = 0;
+  let clock = 0, gateLift = 0, last = performance.now(), slow = 0, frames = 0, lag = .016;
   function animateWorld(dt) {
     world.train.update(clock);
     world.hung.forEach((h, i) => { h.rotation.z = Math.sin(clock * .7 + i * 1.9) * .016 * h.userData.sway; h.rotation.y = Math.sin(clock * .35 + i * 1.3) * .5 * h.userData.sway; });
@@ -612,7 +612,9 @@ async function start() {
   function frame(now) {
     requestAnimationFrame(frame);
     const raw = (now - last) / 1000; last = now;
-    const dt = Math.min(raw, .05); clock += dt;
+    /* 계속 느린 기기라면, 카드와 비행기 장면이 늘어지지 않게 시간을 맞춰 건너뛰어요 */
+    lag += (Math.min(raw, .6) - lag) * .15;
+    const dt = Math.min(raw, mode === 'play' ? .05 : clamp(lag, .05, .4)); clock += dt;
     tweens.forEach((t) => { t.t = Math.min(1, t.t + dt / t.sec); t.fn(t.t); if (t.t >= 1) { tweens.delete(t); t.done(); } });
     applyMood(Math.min(1, dt * 2.5));
     animateWorld(dt);
