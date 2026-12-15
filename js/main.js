@@ -1,14 +1,15 @@
 /* 마을 진행: 카메라, 조작, 이벤트 */
 import * as THREE from 'three';
-import { PAPER, CAST, LINES, STAR_HINTS, STAR_TOTAL, ATTEND, GAMES } from './config.js';
+import { PAPER, CAST, LINES, STAR_HINTS, STAR_TOTAL, ATTEND, GAMES, CAKE, BIRTHDAY, BDAY_HINT, VILLAGERS, BDAY_LINES, BDAY_WELCOME } from './config.js';
+import { villagerArt } from './villagers.js';
 import { MAT, bendDrop } from './paper.js';
-import { buildWorld, walkable, onIce, PLACE } from './world.js';
+import { buildWorld, walkable, onIce, PLACE, WISH_COLORS } from './world.js';
 import { loadCast, Sticker, makeStarPiece, Bits, Fireworks, Snowfall, Footprints } from './actors.js';
 import { createCard, SEA_FIT, CARD_FRONT } from './card.js';
 import { seaplane } from './props.js';
 import { createAudio } from './audio.js';
 import { setupCover } from './cover.js';
-import { createTalk, createModals, guestbook, ddayLabel, touchDevice } from './ui.js';
+import { createTalk, createModals, createWishViewer, guestbook, ddayLabel, touchDevice } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -18,10 +19,14 @@ const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const backOut = (t) => 1 + 2.4 * Math.pow(t - 1, 3) + 1.4 * Math.pow(t - 1, 2);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 if (touchDevice) document.body.classList.add('touch');
+/* 한국 시간 기준 오늘이 설아 생일(12월 23일)이면 생일 잔치 마을이 열려요. ?bday로 미리 볼 수 있어요 */
+const kstToday = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+const BDAY = params.has('bday') || kstToday === BIRTHDAY.date;
+const BEFORE_BDAY = !BDAY && kstToday < BIRTHDAY.date;
 
 /* 종이 위 글자는 글꼴이 준비된 다음에 그려야 해요 */
 async function fontsReady() {
-  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789'], ['400 60px Jua', '31 극비']];
+  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789 설아야 생일 축하해!'], ['400 60px Jua', '31 극비']];
   await Promise.race([Promise.all(jobs.map(([f, t]) => document.fonts.load(f, t).catch(() => null))), wait(4000)]);
 }
 
@@ -49,7 +54,7 @@ async function start() {
 
   /* 마을 조각은 stage에 모아서, 카드가 열릴 때 한꺼번에 일으켜 세워요 */
   const stage = new THREE.Group(); scene.add(stage);
-  const world = buildWorld(stage, { dday: ddayLabel() });
+  const world = buildWorld(stage, { dday: ddayLabel(), bday: BDAY });
   scene.add(world.heaven.dome, world.heaven.group);
   const card = createCard(scene, $('coverCard'));
   const plane = seaplane(); scene.add(plane.root);
@@ -83,6 +88,8 @@ async function start() {
 
   /* ---------- 캐릭터 ---------- */
   const SPOTS = Object.fromEntries(['seola', 'puppy', 'bird'].map((id) => [id, [PLACE[id].x, PLACE[id].z]]));
+  const GUESTS = BDAY ? Object.keys(VILLAGERS) : [];
+  GUESTS.forEach((id) => { SPOTS[id] = VILLAGERS[id].home; });
   const cast = [];
   let player = null;
   const npcs = {};
@@ -143,7 +150,9 @@ async function start() {
     let chase = false;
     await scene_({ x: (pos.x + npc.root.position.x) / 2, z: (pos.z + npc.root.position.z) / 2 }, async () => {
       let lines;
-      if (wished) lines = L.party;
+      const B = BDAY_LINES[id];
+      if (BDAY) lines = wished ? B.party : isSeola() && B.toSeola ? B.toSeola : B.first;
+      else if (wished) lines = id === 'bird' && BEFORE_BDAY ? [...L.party, '...그리고 12월 23일에 다시 와 봐. 뭔가 있을지도.'] : L.party;
       else if (lit) lines = L.lit;
       else if (found === STAR_TOTAL) lines = L.ready;
       else if (!met[id]) {
@@ -160,6 +169,16 @@ async function start() {
     if (chase) startTag(npc);
   }
 
+  /* 생일 당일 손님: 축하 한마디하고 폴짝 */
+  function guestTalk(id) {
+    const n = npcs[id], V = VILLAGERS[id];
+    n.lookX = clamp((pos.x - n.root.position.x) * .3, -.5, .5); player.lookX = clamp((n.root.position.x - pos.x) * .3, -.5, .5); n.hop(.6, true);
+    return scene_({ x: (pos.x + n.root.position.x) / 2, z: (pos.z + n.root.position.z) / 2 }, async () => {
+      await talk.say(id, isSeola() ? V.toSeola : wished ? [V.lines[0], '촛불 끌 때 정말 멋있었어!'] : V.lines);
+      n.hop(.8, true); bits.burst([n.root.position.x, 2.2, n.root.position.z], 22, CONFETTI, { speed: 3, life: 1.3 }); audio.pop();
+      n.lookX = 0; player.lookX = 0;
+    });
+  }
   /* ---------- 친구들과 미니게임 ---------- */
   async function gameWon(id) {
     audio.fanfare(); player.hop(1.1, true);
@@ -216,7 +235,7 @@ async function start() {
   }
   const clearAt = (x, z) => walkable(x, z) && z < 9.4 && world.colliders.every((c) => (c.r ? Math.hypot(x - c.x, z - c.z) > c.r + .5 : Math.hypot(x - c.x, z - c.z) > Math.max(c.hx, c.hz) + .45));
   /* 16방향을 둘러보고, 가고 싶은 쪽이면서 앞이 넓게 트인 길을 골라요 */
-  function runTo(n, ax, az, speed, dt) {
+  function runTo(n, ax, az, speed, dt, m = tag) {
     const p = n.root.position;
     let best = null, bestScore = -9;
     for (let i = 0; i < 16; i++) {
@@ -228,11 +247,77 @@ async function start() {
       if (score > bestScore) { bestScore = score; best = [dx, dz]; }
     }
     const [dx, dz] = best || [ax, az], q = Math.min(1, dt * 7);
-    tag.vx += (dx * speed - tag.vx) * q; tag.vz += (dz * speed - tag.vz) * q;
-    const nx = p.x + tag.vx * dt, nz = p.z + tag.vz * dt;
-    if (walkable(nx, nz)) { p.x = nx; p.z = nz; } else { tag.vx *= .3; tag.vz *= .3; }
-    n.speed = Math.hypot(tag.vx, tag.vz); n.dirX = tag.vx / 5;
+    m.vx += (dx * speed - m.vx) * q; m.vz += (dz * speed - m.vz) * q;
+    const nx = p.x + m.vx * dt, nz = p.z + m.vz * dt;
+    if (walkable(nx, nz)) { p.x = nx; p.z = nz; } else { m.vx *= .3; m.vz *= .3; }
+    n.speed = Math.hypot(m.vx, m.vz); n.dirX = m.vx / 5;
   }
+  /* ---------- 친구들이 걸어서 모이고 흩어져요 ---------- */
+  const walkers = new Map();
+  let march = null;                    /* 플레이어도 이야기 중에 정해진 자리로 걸어가요 */
+  function walkTo(n, x, z, speed = 3.4) {
+    return new Promise((done) => { const old = walkers.get(n); if (old) old.done(); walkers.set(n, { x, z, speed, vx: 0, vz: 0, t: 0, done }); });
+  }
+  const marchTo = (x, z) => new Promise((done) => { if (march) march.done(); march = { x, z, t: 0, done }; });
+  function updateWalkers(dt) {
+    walkers.forEach((m, n) => {
+      const p = n.root.position, dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz);
+      m.t += dt;
+      if (d < .08 || m.t > 9) {
+        if (d >= .08) { p.x = m.x; p.z = m.z; n.hop(.5); }
+        n.speed = 0; n.dirX = 0; walkers.delete(n); m.done(); return;
+      }
+      if (d < 1.8) { const step = Math.min(d, m.speed * dt); p.x += dx / d * step; p.z += dz / d * step; n.speed = m.speed; n.dirX = dx / d * .5; }
+      else runTo(n, dx / d, dz / d, m.speed, dt, m);
+    });
+  }
+  /* 케이크 앞 자리: 첫 자리는 가운데(설아), 나머지는 양옆으로 */
+  const PARTY = [[0, 4.35], [-1.85, 3.95], [1.85, 3.95], [-3.5, 3.2], [3.5, 3.2], [-4.75, 1.8], [4.75, 1.8], [-2.9, 5.4], [2.9, 5.4]];
+  const crew = () => {
+    const star = isSeola() ? player : npcs.seola;
+    return [star, ...[player, ...Object.values(npcs)].filter((c) => c && c !== star)];
+  };
+  async function gather() {
+    if (tag) { tag = null; const bar = $('gameBar'); bar.hidden = true; bar.classList.remove('hurry'); }
+    const jobs = crew().slice(0, PARTY.length).map((c, i) => {
+      const [x, z] = PARTY[i];
+      if (c !== player) return walkTo(c, x, z);
+      /* 케이크 뒤쪽에 있으면 옆으로 돌아서 와요 */
+      const around = pos.z < PLACE.cake.z + 1.2 ? marchTo((pos.x < 0 ? -1 : 1) * 2.6, PLACE.cake.z + .9) : Promise.resolve();
+      return around.then(() => marchTo(x, z));
+    });
+    await Promise.all(jobs);
+    [player, ...Object.values(npcs)].forEach((c) => { c.lookX = clamp(-c.root.position.x * .12, -.4, .4); });
+  }
+  function scatter() {
+    Object.values(npcs).forEach((n) => { n.lookX = 0; const [x, z] = SPOTS[n.id]; walkTo(n, x, z, 2.6); });
+    player.lookX = 0;
+  }
+  /* 촛불 연타: 누를 때마다 바람이 불고, 정해진 횟수마다 하나씩 꺼져요. 숫자 초 3·1은 맨 마지막 */
+  let blowing = null, cakeWind = 0;
+  const TAPS = 18;
+  function blowGame(star) {
+    const flames = world.cake.flames, bar = $('gameBar'), btn = $('blowBtn'), at = new THREE.Vector3();
+    const small = flames.slice(0, -2).map((f) => [Math.random(), f]).sort((a, b) => a[0] - b[0]).map(([, f]) => f), order = [...small, ...flames.slice(-2)];
+    let taps = 0, out = 0;
+    const show = () => { bar.textContent = `🎂 남은 촛불 ${flames.length - out}개 · 연타!`; };
+    show(); bar.hidden = false; btn.hidden = false;
+    return new Promise((done) => {
+      blowing = () => {
+        taps++; cakeWind = 1; audio.puff(); star.talking = .25;
+        const s = star.root.position;
+        for (let i = 0; i < 5; i++) bits.add([s.x + (Math.random() - .5) * .5, 1.45, s.z - .3], [(Math.random() - .5) * 1.4, .5 + Math.random() * .5, -3.2 - Math.random()], '#FFFFFF', { life: .55, size: .7, gravity: 0, drag: .4 });
+        while (out < Math.min(flames.length, Math.floor(taps / TAPS * flames.length + 1e-6))) {
+          const f = order[out++]; f.visible = false; f.getWorldPosition(at); audio.pop();
+          for (let i = 0; i < 7; i++) bits.add([at.x, at.y + .15, at.z], [(Math.random() - .5) * .5, .8 + Math.random() * .6, (Math.random() - .5) * .5], i % 2 ? '#D8D4DE' : '#F4F1F6', { life: 1.3, size: .8, gravity: -.4, drag: 1.2 });
+        }
+        show(); btn.classList.remove('bump'); void btn.offsetWidth; btn.classList.add('bump');
+        if (out >= flames.length) { blowing = null; bar.hidden = true; btn.hidden = true; done(); }
+      };
+    });
+  }
+  $('blowBtn').addEventListener('pointerdown', (e) => { e.preventDefault(); if (blowing) blowing(); });
+  $('blowBtn').addEventListener('click', (e) => { if (e.detail === 0 && blowing) blowing(); });   /* 키보드로 누른 경우 */
   function updateTag(dt) {
     if (!tag) return;
     const n = tag.npc, p = n.root.position, bar = $('gameBar');
@@ -279,7 +364,18 @@ async function start() {
     n.lookX = clamp((pos.x - n.root.position.x) * .3, -.5, .5);
     scene_(mid, () => (won ? gameWon(n.id) : gameLost(n.id))).then(() => { n.lookX = 0; });
   }
-  /* 트리를 누르면 매달린 소원카드(방명록 편지)를 하나씩 읽어요 */
+  /* 소원카드 넘겨 보기. 편지는 최신순이고, 트리 카드는 먼저 온 편지부터 달려 있어요 */
+  const treeCard = (k) => { const n = letters.length, kids = world.cards.children; return kids.length ? kids[(n - 1 - k) % kids.length] : null; };
+  const wish = createWishViewer({
+    onFlip: () => audio.paper(),
+    onShow(k) {
+      const card = treeCard(k); if (!card) return;
+      card.userData.kick = 1; audio.pop();
+      const p = card.userData.slot.p;
+      bits.burst([world.cards.position.x + p[0], p[1] - .3, world.cards.position.z + p[2] + .2], 16, [PAPER.yellow, '#FFE9B0', '#FFFDF6'], { speed: 2, life: 1.1 });
+    }
+  });
+  /* 트리를 누르면 매달린 소원카드(방명록 편지)를 화면에 띄워 읽어요 */
   function treeAction() {
     return scene_({ x: 0, z: PLACE.tree.z + 4, far: true }, async () => {
       if (!lit && found === STAR_TOTAL) { await lightTree(); return; }
@@ -288,18 +384,8 @@ async function start() {
       if (!n) { await talk.say('', [...lines, '우체통에 편지를 넣으면 첫 번째 소원카드가 달려요!']); return; }
       const pick = await talk.say('', lines, [['read', '소원카드 읽기'], ['bye', '그만 보기']]);
       if (pick !== 'read') return;
-      let i = 0, again = true;
-      while (again) {
-        /* 편지는 최신순이고, 카드는 먼저 온 편지부터 달려 있어요 */
-        const k = i++ % n, l = letters[k], card = world.cards.children[(n - 1 - k) % Math.max(1, world.cards.children.length)];
-        if (card) {
-          card.userData.kick = 1;
-          const p = card.userData.slot.p;
-          bits.burst([world.cards.position.x + p[0], p[1] - .3, world.cards.position.z + p[2] + .2], 16, [PAPER.yellow, '#FFE9B0', '#FFFDF6'], { speed: 2, life: 1.1 });
-        }
-        audio.pop();
-        again = await talk.say(`${l.name} · ${ATTEND[l.attend] || ''}`, [l.message], n > 1 ? [['next', `다음 카드 (${k + 1}/${n})`], ['', '닫기']] : [['', '닫기']]) === 'next';
-      }
+      audio.paper();
+      await wish.open(letters.slice(), (k) => WISH_COLORS[(n - 1 - k) % WISH_COLORS.length]);
     });
   }
   async function lightTree() {
@@ -319,18 +405,27 @@ async function start() {
     await talk.say(npcs.seola ? 'seola' : 'puppy', ['트리에 불이 들어왔어!', '어? 케이크도 나타났다. 얼른 촛불 끄러 가자!']);
   }
   function cakeAction() {
-    return scene_({ x: 0, z: PLACE.cake.z + .6 }, async () => {
-      if (wished) { const p = await talk.say('', ['31번째 생일 케이크예요. 촛불을 다시 켤까요?'], [['yes', '다시 켜기'], ['', '그냥 두기']]); if (!p) return; world.cake.flames.forEach((f) => { f.visible = true; }); audio.pop(); wished = false; return; }
-      const p = await talk.say('', ['초가 두 개 꽂혀 있어요. 하나, 둘, 셋 하면...'], [['yes', '후~ 불기'], ['', '조금 이따가']]);
+    return scene_({ x: 0, z: PLACE.cake.z + 1.7, far: true }, async () => {
+      const flames = world.cake.flames;
+      if (wished) { const p = await talk.say('', ['31번째 생일 케이크예요. 촛불을 다시 켤까요?'], [['yes', '다시 켜기'], ['', '그냥 두기']]); if (!p) return; flames.forEach((f) => { f.visible = true; }); audio.pop(); wished = false; return; }
+      const p = await talk.say('', CAKE.ask(flames.length), [['yes', CAKE.call], ['', '조금 이따가']]);
       if (!p) return;
-      audio.blow(); await wait(380);
-      world.cake.flames.forEach((f) => { f.visible = false; });
+      audio.pick(); await gather();
+      const star = crew()[0];
+      star.hop(.9, true); bits.burst([star.root.position.x, 2.4, star.root.position.z], 24, [PAPER.yellow, '#FFE9B0', '#FFFDF6'], { speed: 2.5, life: 1.2 });
+      await wait(450);
+      if (isSeola()) await talk.say(npcs.puppy ? 'puppy' : 'bird', CAKE.toSeola); else await talk.say('seola', CAKE.seola);
+      tip(CAKE.tip, 3800);
+      await blowGame(star);
       wished = true; audio.birthday();
-      bits.burst([0, 3, PLACE.cake.z + .2], 140, CONFETTI, { speed: 6.5, up: 4, life: 3.2 });
+      bits.burst([0, 3, PLACE.cake.z + .2], 160, CONFETTI, { speed: 6.5, up: 4, life: 3.2 });
       everyone((c) => c.hop(1.1, true));
-      await wait(1500);
+      await wait(1300);
+      if (isSeola()) await talk.say(npcs.puppy ? 'puppy' : 'bird', CAKE.cheer); else await talk.say('seola', CAKE.thanks);
       await watchSky();
       everyone((c) => c.hop(1, true));
+      scatter();
+      if (BEFORE_BDAY) setTimeout(() => tip(BDAY_HINT, 6000), 1800);
     });
   }
 
@@ -416,6 +511,7 @@ async function start() {
   function release() { keys.clear(); goal = null; press = null; stick.on = false; stick.x = stick.y = 0; $('stick').classList.remove('on'); }
   const free = () => mode === 'play' && !busy && !modals.open;
   function act() {
+    if (blowing) { blowing(); return; }
     if (mode === 'fly') { skipFlight(); return; }
     if (leaveSky) { leaveSky(); return; }
     if (talk.open) { talk.next(); return; }
@@ -456,6 +552,7 @@ async function start() {
   }
   canvasEl.addEventListener('pointerdown', (e) => {
     canvasEl.focus({ preventScroll: true });
+    if (blowing) { blowing(); return; }
     if (mode === 'fly') { skipFlight(); return; }
     if (leaveSky) { leaveSky(); return; }
     /* 두 손가락이면 걷기를 멈추고 확대·축소 */
@@ -506,7 +603,8 @@ async function start() {
   let stuck = 0, stepCount = 0;
   function collide(p) {
     const R = .45;
-    world.colliders.concat(Object.values(npcs).map((n) => ({ x: n.root.position.x, z: n.root.position.z, r: .55 }))).forEach((c) => {
+    /* 이벤트 장면(모여서 촛불 끄기 등)에서는 친구들끼리 밀어내지 않아요 */
+    world.colliders.concat(busy ? [] : Object.values(npcs).map((n) => ({ x: n.root.position.x, z: n.root.position.z, r: .55 }))).forEach((c) => {
       const dx = p.x - c.x, dz = p.z - c.z;
       if (c.r) { const d = Math.hypot(dx, dz), m = c.r + R; if (d < m && d > .001) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; } return; }
       const cs = Math.cos(c.a), sn = Math.sin(c.a), lx = dx * cs - dz * sn, lz = dx * sn + dz * cs, ox = c.hx + R - Math.abs(lx), oz = c.hz + R - Math.abs(lz);
@@ -518,7 +616,12 @@ async function start() {
   }
   function movePlayer(dt) {
     let ix = 0, iz = 0;
-    if (free() && !(tag && tag.ready > 0)) {
+    if (march) {
+      const dx = march.x - pos.x, dz = march.z - pos.z, d = Math.hypot(dx, dz);
+      march.t += dt;
+      if (d < .12 || march.t > 6) { if (d >= .12) { pos.x = march.x; pos.z = march.z; } vel.x = vel.z = 0; const m = march; march = null; m.done(); }
+      else { const k = Math.min(1, d / .9) * .7; ix = dx / d * k; iz = dz / d * k; }
+    } else if (free() && !(tag && tag.ready > 0)) {
       if (stick.on) { ix = stick.x; iz = stick.y; }
       else if (keys.size) { ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); iz = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = Math.hypot(ix, iz) || 1; ix /= l; iz /= l; }
       else if (goal) {
@@ -720,7 +823,8 @@ async function start() {
     world.water.rows.forEach((r, i) => { r.position.x = Math.sin(clock * .55 + i * 1.7) * 1.1; r.position.y = -1.15 + Math.sin(clock * .9 + i) * .05; });
     world.gate.rows.forEach((r, i) => { r.rotation.x = Math.sin(clock * 1.3 + i) * .07; r.rotation.z = Math.sin(clock * .8 + i * 2) * .006; r.position.y = [6.35, 5.15][i] + gateLift * 5.5; r.visible = gateLift < .97; });
     world.fire.flames.forEach((f, i) => { const s = Math.sin(clock * (9 + i * 1.7) + i * 2); f.scale.set(1 - s * .06, 1 + s * .13, 1); });
-    world.cake.flames.forEach((f, i) => f.scale.set(1, 1 + Math.sin(clock * 11 + i * 2) * .14, 1));
+    cakeWind = Math.max(0, cakeWind - dt * 3.5);
+    world.cake.flames.forEach((f, i) => { const b = f.userData.base; f.scale.set(b * (1 + cakeWind * .3), b * (1 + Math.sin(clock * 11 + i * 2) * .14 - cakeWind * .45), b); f.rotation.z = cakeWind * .5 * Math.sin(clock * 31 + i); });
     litLevel += ((lit ? 1 : 0) - litLevel) * Math.min(1, dt * 2);
     world.tree.lights.forEach((m, i) => { const tw = .5 + .5 * Math.sin(clock * 3 + i * 2.1), v = .38 + litLevel * (.45 + tw * .75); m.color.setRGB(v, v, v); });
     world.tree.halo.material.opacity = lit ? .75 + Math.sin(clock * 2.4) * .2 : .4;
@@ -762,7 +866,7 @@ async function start() {
     updatePlane(dt);
     if (player) {
       if (mode !== 'fly') movePlayer(dt); else if (offing) player.update(0, 0, 0, clock); else seatPlayer(dt);
-      updateTag(dt);
+      updateTag(dt); updateWalkers(dt);
       Object.values(npcs).forEach((n) => { if (talk.open && $('talkName').textContent === n.info.name && $('talkNext').hidden) n.talking = .1; n.update(dt, n.speed || 0, n.dirX || 0, clock); if (!busy && Math.random() < dt * .07) n.hop(.4); });
       findNear(); drawPrompt();
       prints.update(dt);
@@ -786,6 +890,15 @@ async function start() {
       s.root.position.set(x, 0, z); npcs[key] = s;
       s.spot = { x, z, h: s.info.height + .5, r: 2.6, label: `${s.info.name}에게 말 걸기`, on: () => !tag || tag.npc !== s, run: () => npcTalk(key) };
     });
+    if (GUESTS.length) {
+      const guestArt = villagerArt(GUESTS);
+      GUESTS.forEach((key) => {
+        const s = new Sticker(key, guestArt[key]), [x, z] = SPOTS[key];
+        cast.push(s); scene.add(s.root); s.root.position.set(x, 0, z); npcs[key] = s;
+        s.spot = { x, z, h: s.info.height + .5, r: 2.2, label: `${s.info.name}에게 말 걸기`, run: () => guestTalk(key) };
+      });
+      partyReady();
+    }
     $('picker').hidden = true; $('coverWrap').hidden = true;
     Object.values(stars).forEach((s) => { if (s.mesh) s.mesh.visible = true; });
     canvasEl.focus({ preventScroll: true });
@@ -810,9 +923,25 @@ async function start() {
     picking = true; $('picker').hidden = false;
   }
   const welcome = () => {
+    if (BDAY) {
+      tip(BDAY_WELCOME[0], 6000); audio.birthday();
+      everyone((c) => c.hop(1, true));
+      for (let i = 0; i < 6; i++) setTimeout(launchOne, 900 + i * 420);
+      setTimeout(() => { if (mode === 'play' && !busy) tip(BDAY_WELCOME[1], 5500); }, 6600);
+      return;
+    }
     tip(touchDevice ? '화면을 밀어서 걷고, 궁금한 걸 톡 눌러 보세요!' : '방향키나 마우스로 걷고, 스페이스로 말을 걸어 보세요!', 6500);
     setTimeout(() => { if (mode === 'play' && !busy) tip('선착장 옆 게시판에 약속 장소가 붙어 있어요!', 5500); }, 7000);
+    if (BEFORE_BDAY) setTimeout(() => { if (mode === 'play' && !busy) tip(BDAY_HINT, 6000); }, 14000);
   };
+  /* 생일 당일에는 별 찾기 없이 트리와 케이크가 처음부터 준비돼 있어요 */
+  function partyReady() {
+    if (lit) return;
+    found = STAR_TOTAL; lit = true; world.tree.star.visible = world.tree.halo.visible = world.cakeHolder.visible = true;
+    world.colliders.push({ ...PLACE.cake, r: 1.45 });
+    Object.values(stars).forEach((s) => { s.taken = true; if (s.mesh) { scene.remove(s.mesh); s.mesh = null; } });
+    $('starCount').querySelector('span').textContent = `${STAR_TOTAL} / ${STAR_TOTAL}`;
+  }
   const order = ['bird', 'puppy', 'seola'];
   order.forEach((id) => {
     const b = document.createElement('button'), img = new Image(), name = document.createElement('b'), note = document.createElement('span');
@@ -827,7 +956,7 @@ async function start() {
     enter(CAST[params.get('who')] ? params.get('who') : 'bird', true);
     const at = (params.get('at') || '').split(',').map(Number);
     if (at.length === 2 && at.every(Number.isFinite)) { pos.x = at[0]; pos.z = at[1]; }
-    if (params.has('lit')) { found = STAR_TOTAL; lit = true; world.tree.star.visible = world.tree.halo.visible = world.cakeHolder.visible = true; world.colliders.push({ ...PLACE.cake, r: 1.45 }); Object.values(stars).forEach((s) => { s.taken = true; if (s.mesh) scene.remove(s.mesh); }); $('starCount').querySelector('span').textContent = `${STAR_TOTAL} / ${STAR_TOTAL}`; }
+    if (params.has('lit')) partyReady();
     cameraFor(pos, 1); eye.copy(wantEye); look.copy(wantLook);
     if (params.has('og')) document.body.classList.add('on-cover');
   } else {

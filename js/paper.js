@@ -280,11 +280,13 @@ export class Kit {
 }
 
 /* ---------- 글자가 적힌 종이 (글꼴을 다 불러온 뒤에 만들어요) ---------- */
-export function textTexture(text, { w = 256, h = 96, font = '"Single Day"', size = 64, color = '#5B4636', bg = null, weight = 400 } = {}) {
+/* outline: [[색, 두께], ...] 바깥 테두리부터 차례로 그려요 (종이 스티커처럼) */
+export function textTexture(text, { w = 256, h = 96, font = '"Single Day"', size = 64, color = '#5B4636', bg = null, weight = 400, outline = null } = {}) {
   const t = new THREE.CanvasTexture(canvas(w, h, (g) => {
     if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
     g.font = `${weight} ${size}px ${font}, sans-serif`;
     g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color;
+    if (outline) { g.lineJoin = 'round'; outline.forEach(([c, lw]) => { g.strokeStyle = c; g.lineWidth = lw; g.strokeText(text, w / 2, h / 2 + size * .04); }); }
     g.fillText(text, w / 2, h / 2 + size * .04);
   }));
   t.colorSpace = THREE.SRGBColorSpace;

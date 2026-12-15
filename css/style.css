@@ -243,3 +243,35 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 @keyframes hurry { to { transform: translateX(-50%) scale(1.12) rotate(-2deg); } }
 .talking .game-bar { opacity: 0; }
 .touch .game-bar { bottom: auto; top: calc(var(--safe-t) + 172px); font-size: 22px; }
+
+/* 촛불 끄기 연타 버튼 */
+.blow-btn { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 64px); z-index: 6; width: 112px; height: 112px; transform: translateX(-50%) rotate(-4deg); border: 0; border-radius: 50%; cursor: pointer; background: var(--paper); color: var(--red); font: 400 36px "Single Day"; box-shadow: 0 6px 0 var(--kraft-deep), 0 12px 22px rgba(15,12,40,.35); touch-action: manipulation; animation: blow-breathe 1.2s ease-in-out infinite; }
+@keyframes blow-breathe { 0%, 100% { transform: translateX(-50%) rotate(-4deg); } 50% { transform: translateX(-50%) translateY(-5px) rotate(-1deg); } }
+.blow-btn.bump { animation: blow-bump .16s ease-out; }
+@keyframes blow-bump { 50% { transform: translateX(-50%) scale(.86) rotate(4deg); } }
+.touch .blow-btn { width: 128px; height: 128px; bottom: calc(var(--safe-b) + 40px); }
+
+/* 소원카드 넘겨 보기: 실에 매달린 종이 카드 */
+.wish { position: fixed; inset: 0; z-index: 14; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--safe-t) + 30px) 16px calc(var(--safe-b) + 10px); background: radial-gradient(70% 60% at 50% 42%, rgba(40,30,70,.28), rgba(25,18,50,.66)); animation: wish-in .25s ease-out; overflow: hidden; }
+@keyframes wish-in { from { opacity: 0; } }
+.wish-stage { position: relative; width: min(380px, 84vw); height: min(450px, 58vh); touch-action: pan-y; }
+.wish-card {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; padding: 60px 28px 26px; color: var(--cocoa);
+  background: var(--c); border-radius: 16px 16px 22px 22px; outline: 2px dashed rgba(91,70,54,.28); outline-offset: -12px;
+  box-shadow: 0 7px 0 rgba(60,40,30,.16), 0 20px 36px rgba(15,12,40,.42); transform: rotate(var(--r));
+  transition: transform .42s cubic-bezier(.2,1.25,.4,1), opacity .32s; cursor: grab; animation: wish-swing 3.2s ease-in-out infinite alternate;
+}
+.wish-card.dragging { transition: none; cursor: grabbing; animation: none; }
+@keyframes wish-swing { from { rotate: -1.2deg; } to { rotate: 1.2deg; } }
+.wish-card::before { content: ""; position: absolute; left: calc(50% - 1px); bottom: calc(100% - 30px); width: 2px; height: 60vh; background: #C9A26A; }
+.wish-card .hole { position: absolute; top: 20px; left: calc(50% - 11px); width: 22px; height: 22px; border-radius: 50%; background: #5E5185; box-shadow: 0 0 0 5px #F2C14E, inset 0 2px 0 rgba(0,0,0,.25); }
+.wish-card .badge { align-self: flex-start; font: 400 18px "Single Day"; padding: 2px 13px 4px; border-radius: 99px; background: rgba(255,253,246,.78); }
+.wish-card p { flex: 1; margin: 0; font: 700 clamp(22px, 5.4vw, 27px)/1.45 "Gaegu"; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; overflow: auto; }
+.wish-card .from { align-self: flex-end; font: 400 25px "Single Day"; transform: rotate(-3deg); }
+.wish-nav { display: flex; align-items: center; gap: 18px; margin-top: 26px; }
+.wish-nav button { width: 56px; height: 56px; border: 0; border-radius: 50%; cursor: pointer; background: var(--paper); font: 400 34px/1 "Single Day"; color: var(--cocoa); box-shadow: 0 4px 0 var(--kraft-deep), 0 8px 14px rgba(15,12,40,.3); }
+.wish-nav button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--kraft-deep); }
+.wish-nav span { min-width: 84px; text-align: center; font: 400 25px "Single Day"; color: var(--paper); }
+.wish-help { margin: 8px 0 0; font: 400 18px "Single Day"; color: rgba(255,253,246,.86); }
+.wish-close { position: absolute; top: calc(var(--safe-t) + 8px); right: calc(var(--safe-r) + 4px); width: 50px; height: 50px; border: 0; border-radius: 50%; cursor: pointer; background: var(--red); color: #fff; font: 400 34px/1 sans-serif; box-shadow: 0 4px 0 #B33429; }
+.wish-open .prompt, .wish-open .dock, .wish-open .act-btn, .wish-open .tip { visibility: hidden; }

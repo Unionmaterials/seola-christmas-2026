@@ -1,6 +1,6 @@
 /* 종이 스티커 캐릭터와 색종이 효과 */
 import * as THREE from 'three';
-import { PAPER, CAST } from './config.js';
+import { PAPER, CAST, VILLAGERS } from './config.js';
 import { canvas, starPts, Kit } from './paper.js';
 import { spriteMaterial } from './world.js';
 
@@ -20,7 +20,7 @@ export async function loadCast() {
 /* 원본 그림을 그대로 쓰고, 움직임은 기울기·점프·돌기만 해요 */
 export class Sticker {
   constructor(id, art, isPlayer = false) {
-    this.id = id; this.info = CAST[id];
+    this.id = id; this.info = CAST[id] || VILLAGERS[id];
     const h = this.info.height, w = h * art.ratio;
     this.root = new THREE.Group(); this.body = new THREE.Group(); this.root.add(this.body);
     const geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - h * .025, 0);

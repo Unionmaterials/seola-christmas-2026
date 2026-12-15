@@ -7,6 +7,8 @@ import { tape, stitches, button, fishStall, igloo, penguin, sled, nutcracker, ca
 const BULBS = [PAPER.red, PAPER.yellow, PAPER.blue, PAPER.green, PAPER.pink];
 const WINDOW = '#FFE27A';
 const SNOW = '#FFFDF6';
+/* 트리에 매다는 소원카드 색 (화면에 띄우는 카드도 같은 색을 써요) */
+export const WISH_COLORS = [PAPER.pink, PAPER.yellow, PAPER.sky, '#9BDB8A', SNOW, PAPER.orange, '#C9B5F2'];
 const HALF = Math.PI / 2;
 
 /* ---------- 걸을 수 있는 땅 ---------- */
@@ -325,18 +327,32 @@ function cakeTable() {
   k.cyl(.92, .92, .55, '#FFF4E2', { p: [0, 1.34, 0], n: 26 }).cyl(.62, .62, .46, '#F9C7D5', { p: [0, 1.84, 0], n: 22 });
   for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; k.ball(.12, '#F58FB0', { p: [Math.cos(a) * .84, 1.63, Math.sin(a) * .84], n: 7, m: 5 }).ball(.09, SNOW, { p: [Math.cos(a) * .92, 1.1, Math.sin(a) * .92], n: 7, m: 5 }); }
   for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; k.ball(.1, i % 2 ? PAPER.red : SNOW, { p: [Math.cos(a) * .54, 2.1, Math.sin(a) * .54], n: 7, m: 5 }); }
-  g.add(k.build());
-  const flames = ['3', '1'].map((n, i) => {
-    const x = i ? .24 : -.24;
-    const digit = textPlane(n, .62, { w: 128, h: 160, size: 170, color: i ? PAPER.blue : PAPER.red, font: 'Jua' });
-    digit.position.set(x, 2.42, .05);
-    const f = new Kit().sheet([[0, 0], [.1, .12], [0, .34], [-.1, .12]], PAPER.yellow, { t: .04, bucket: 'glow', edge: '#FFD98A' }).build({ cast: false, receive: false });
-    f.position.set(x, 2.8, .05);
-    const halo = new THREE.Sprite(spriteMaterial(.8)); halo.scale.setScalar(1.3); halo.position.y = .15;
-    f.add(halo); g.add(digit, f);
-    return f;
+  /* 가운데 단 둘레에 줄무늬 초 8개 */
+  const SMALL = [PAPER.sky, PAPER.yellow, '#9BDB8A', '#C9B5F2', PAPER.orange, PAPER.sky, PAPER.yellow, '#9BDB8A'], tips = [];
+  SMALL.forEach((c, i) => {
+    const a = (i + .5) / 8 * 6.283, x = Math.sin(a) * .77, z = Math.cos(a) * .77;
+    for (let s = 0; s < 4; s++) k.cyl(.052, .052, .12, s % 2 ? SNOW : c, { p: [x, 1.68 + s * .12, z], n: 8 });
+    k.stick([x, 2.1, z], [x, 2.17, z], .012, '#3B2A1E', { n: 4 });
+    tips.push([x, 2.17, z]);
   });
-  return { group: g, flames };
+  g.add(k.build());
+  const flame = (x, y, z, s) => {
+    const f = new Kit().sheet([[0, 0], [.1, .12], [0, .34], [-.1, .12]], PAPER.yellow, { t: .04, bucket: 'glow', edge: '#FFD98A' }).build({ cast: false, receive: false });
+    f.position.set(x, y, z); f.scale.setScalar(s);
+    const halo = new THREE.Sprite(spriteMaterial(.8)); halo.scale.setScalar(1.3); halo.position.y = .15;
+    f.add(halo); g.add(f); f.userData.base = s;
+    return f;
+  };
+  const small = tips.map(([x, y, z]) => flame(x, y, z, .72));
+  /* 숫자 초 3·1: 노란 종이에 흰 테두리를 둘러서 트리 앞에서도 잘 보여요 */
+  const digits = ['3', '1'].map((n, i) => {
+    const x = i ? .3 : -.3;
+    const digit = textPlane(n, .92, { w: 160, h: 200, size: 196, color: i ? '#FF7FAE' : '#FFC21A', font: 'Jua', outline: [['#FFFDF6', 40], ['#6B4226', 12]] });
+    digit.position.set(x, 2.66, .08);
+    g.add(digit);
+    return flame(x, 3.2, .1, 1.05);
+  });
+  return { group: g, flames: [...small, ...digits] };
 }
 function snowman() {
   const k = new Kit();
@@ -352,7 +368,7 @@ function snowman() {
 }
 
 /* ---------- 가랜드 문 ---------- */
-function garlandGate() {
+function garlandGate(bday) {
   const g = new THREE.Group();
   const k = new Kit();
   const X = 5.2;
@@ -364,7 +380,7 @@ function garlandGate() {
   g.add(k.build());
   const colors = [PAPER.red, PAPER.yellow, PAPER.green, PAPER.blue, PAPER.pink, PAPER.orange, SNOW];
   let ci = 0;
-  const rows = [['HAPPY BIRTHDAY &', 6.35, .85], ['MERRY CHRISTMAS', 5.15, .75]].map(([text, y, sag]) => {
+  const rows = [[bday ? 'HAPPY BIRTHDAY' : 'HAPPY BIRTHDAY &', 6.35, .85], [bday ? '설아야 생일 축하해!' : 'MERRY CHRISTMAS', 5.15, .75]].map(([text, y, sag]) => {
     const row = new THREE.Group(), kit = new Kit();
     const at = (t) => [-X + X * 2 * t, -sag * 4 * t * (1 - t), 0];
     for (let i = 0; i < 24; i++) kit.stick(at(i / 24), at((i + 1) / 24), .035, i % 2 ? SNOW : PAPER.red, { n: 5 });
@@ -581,7 +597,7 @@ function sky() {
 }
 
 /* ---------- 전체 조립 ---------- */
-export function buildWorld(scene, { dday }) {
+export function buildWorld(scene, { dday, bday = false }) {
   const pops = [];       /* 팝업북처럼 일어설 조각들 */
   const colliders = [];
   const glows = [];
@@ -616,7 +632,7 @@ export function buildWorld(scene, { dday }) {
   spot(signpost(dday), P.sign, -.2, .5, 1.08);
   const fire = campfire(); spot(fire.group, P.fire, 0, 1.5); round(P.fire.x - 2.3, P.fire.z + .2, .6);
   [[-9.6, 1.4], [9.5, 3.3], [-4, -7.6], [4, -7.7], [-2.5, 11.3], [2.5, 11.3]].forEach(([x, z]) => { put(lamp(), x, z); round(x, z, .35); });
-  const gate = garlandGate(); put(gate.group, P.gate.x, P.gate.z); round(-5.2, P.gate.z, .35); round(5.2, P.gate.z, .35);
+  const gate = garlandGate(bday); put(gate.group, P.gate.x, P.gate.z); round(-5.2, P.gate.z, .35); round(5.2, P.gate.z, .35);
 
   /* 광장 바깥: 놀 거리와 소품 */
   const man = spot(snowman(), P.man, -.2, 1);
@@ -651,7 +667,7 @@ export function buildWorld(scene, { dday }) {
   const cards = new THREE.Group();
   cards.position.set(PLACE.tree.x, 0, PLACE.tree.z);
   gifts.add(cards);
-  const CARD_COLORS = [PAPER.pink, PAPER.yellow, PAPER.sky, '#9BDB8A', SNOW, PAPER.orange, '#C9B5F2'];
+  const CARD_COLORS = WISH_COLORS;
   const cardKinds = CARD_COLORS.map((c) => {
     const k = new Kit(), tagPts = [[-.11, 0], [.11, 0], [.17, -.06], [.17, -.44], [-.17, -.44], [-.17, -.06]];
     k.stick([0, .02, 0], [0, -.15, -.01], .011, '#FFFDF6', { n: 4 });

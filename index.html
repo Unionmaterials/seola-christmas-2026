@@ -111,6 +111,7 @@
   </nav>
   <div class="tip hidden" id="tip"></div>
   <div class="game-bar" id="gameBar" hidden aria-live="polite"></div>
+  <button class="blow-btn" id="blowBtn" type="button" hidden>후~!</button>
   <button class="act-btn" id="actBtn" type="button"><span>점프</span></button>
   <div class="stick" id="stick" aria-hidden="true"><i></i></div>
 </div>
@@ -126,6 +127,18 @@
   <p id="talkText"></p>
   <div class="talk-choices" id="talkChoices"></div>
   <span class="talk-next" id="talkNext" aria-hidden="true">▼</span>
+</div>
+
+<!-- 소원카드 넘겨 보기 -->
+<div class="wish" id="wish" role="dialog" aria-modal="true" aria-label="트리에 걸린 소원카드" hidden>
+  <button class="wish-close" id="wishClose" type="button" aria-label="닫기">×</button>
+  <div class="wish-stage" id="wishStage" aria-live="polite"></div>
+  <div class="wish-nav">
+    <button id="wishPrev" type="button" aria-label="이전 카드">‹</button>
+    <span id="wishCount"></span>
+    <button id="wishNext" type="button" aria-label="다음 카드">›</button>
+  </div>
+  <p class="wish-help" id="wishHelp"></p>
 </div>
 
 <!-- 편지 창 -->

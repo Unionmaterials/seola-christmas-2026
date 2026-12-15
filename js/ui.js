@@ -1,5 +1,5 @@
 /* 말풍선, 편지 창(방명록·메뉴·일정), 방명록 저장 */
-import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, PLACE_INFO } from './config.js';
+import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, VILLAGERS, PLACE_INFO } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -38,7 +38,7 @@ export function createTalk({ onBlip }) {
     next: bump,
     /* choices: [[값, 글자], ...] 를 주면 고른 값을 돌려줘요 */
     async say(who, lines, choices) {
-      const info = CAST[who] || { name: who, pitch: who === '눈사람' ? 340 : 0 };
+      const info = CAST[who] || VILLAGERS[who] || { name: who, pitch: who === '눈사람' ? 340 : 0 };
       document.body.classList.add('talking');
       nameEl.textContent = info.name; nameEl.hidden = !info.name;
       choicesEl.replaceChildren(); box.hidden = false;
@@ -332,4 +332,81 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
     });
   }
   return { get open() { return !modal.hidden; }, mail: showGuestbook, menu: showMenu, info: showInfo, place: showPlace, close: closeModal };
+}
+
+/* ---------- 소원카드 넘겨 보기: 화면에 카드 한 장을 띄우고 옆으로 밀어서 넘겨요 ---------- */
+export function createWishViewer({ onShow, onFlip }) {
+  const root = $('wish'), stage = $('wishStage'), count = $('wishCount');
+  let list = [], at = 0, current = null, colorOf = () => '#FFFDF6', closeNow = null, drag = null;
+  const tilt = (k) => `${((k * 37) % 7 - 3) * .8}deg`;
+  function makeCard(k) {
+    const l = list[k], el = document.createElement('article');
+    el.className = 'wish-card'; el.style.setProperty('--c', colorOf(k)); el.style.setProperty('--r', tilt(k));
+    const hole = document.createElement('span'); hole.className = 'hole';
+    const badge = document.createElement('span'); badge.className = `badge ${l.attend || ''}`; badge.textContent = ATTEND[l.attend] || '편지';
+    const msg = document.createElement('p'); msg.textContent = l.message;
+    const from = document.createElement('b'); from.className = 'from'; from.textContent = `from. ${l.name}`;
+    el.append(hole, badge, msg, from);
+    return el;
+  }
+  function show(k, dir = 0) {
+    at = (k + list.length) % list.length;
+    const next = makeCard(at), old = current;
+    if (dir) {
+      next.style.transform = `translateX(${dir * 115}%) rotate(${dir * 14}deg)`; next.style.opacity = '0';
+      stage.append(next); void next.offsetWidth;
+      next.style.transform = ''; next.style.opacity = '';
+    } else stage.append(next);
+    if (old) {
+      old.classList.remove('dragging');
+      old.style.transform = dir ? `translateX(${-dir * 125}%) rotate(${-dir * 16}deg)` : 'scale(.9)'; old.style.opacity = '0';
+      setTimeout(() => old.remove(), 380);
+    }
+    current = next;
+    count.textContent = `${at + 1} / ${list.length}`;
+    $('wishPrev').hidden = $('wishNext').hidden = list.length < 2;
+    onShow(at);
+  }
+  const go = (d) => { if (list.length > 1) { onFlip(); show(at + d, d); } };
+  const close = () => { if (closeNow) closeNow(); };
+  $('wishPrev').addEventListener('click', () => go(-1));
+  $('wishNext').addEventListener('click', () => go(1));
+  $('wishClose').addEventListener('click', close);
+  root.addEventListener('click', (e) => { if (e.target === root) close(); });
+  addEventListener('keydown', (e) => {
+    if (root.hidden) return;
+    if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); } else if (e.key === 'ArrowRight') { e.preventDefault(); go(1); } else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  }, true);
+  /* 손가락이나 마우스로 카드를 끌어서 넘겨요 */
+  stage.addEventListener('pointerdown', (e) => {
+    if (!current) return;
+    drag = { id: e.pointerId, x: e.clientX, dx: 0 }; current.classList.add('dragging');
+    try { stage.setPointerCapture(e.pointerId); } catch { /* 이미 떨어진 손가락 */ }
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag.dx = e.clientX - drag.x;
+    current.style.transform = `translateX(${drag.dx}px) rotate(calc(var(--r) + ${drag.dx * .05}deg))`;
+  });
+  const drop = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { dx } = drag; drag = null;
+    if (Math.abs(dx) > 55 && list.length > 1) go(dx < 0 ? 1 : -1);
+    else { current.classList.remove('dragging'); current.style.transform = ''; }
+  };
+  stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop);
+  return {
+    get open() { return !root.hidden; },
+    /* letters: 최신순 편지, color(k): 카드 색. 닫으면 끝나요 */
+    open(letters, color) {
+      list = letters; colorOf = color; stage.replaceChildren(); current = null;
+      $('wishHelp').textContent = touchDevice ? '옆으로 밀어서 넘겨요' : '← → 키나 끌어서 넘겨요';
+      root.hidden = false; document.body.classList.add('wish-open');
+      show(0);
+      if (!touchDevice) $('wishNext').focus({ preventScroll: true });
+      return new Promise((done) => {
+        closeNow = () => { closeNow = null; root.hidden = true; document.body.classList.remove('wish-open'); stage.replaceChildren(); current = null; $('view').focus({ preventScroll: true }); done(); };
+      });
+    }
+  };
 }

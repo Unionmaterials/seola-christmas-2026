@@ -76,6 +76,7 @@ export function createAudio(onChange) {
     pick: fx((t) => [784, 988, 1175, 1568].forEach((f, i) => tone(fxOut, f, t + i * .08, .3, .4))),
     paper: fx((t) => hiss(3000, .25, .2, t, .5)),
     blow: fx((t) => hiss(900, .6, .6, t, .4)),
+    puff: fx((t) => hiss(1000 + Math.random() * 600, .38, .2, t, .5)),
     /* 수상비행기: 프로펠러 소리와 물 튀는 소리 */
     plane: fx((t, sec) => {
       const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain(), l = ctx.createOscillator(), lg = ctx.createGain();
