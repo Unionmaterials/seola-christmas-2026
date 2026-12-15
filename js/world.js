@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, MAT, rect, circle, arch, starPts, wob, seeded, textPlane, glowTexture, canvas } from './paper.js';
 import { PAPER } from './config.js';
-import { tape, stitches, button, fishStall, igloo, penguin, sled, nutcracker, candyCane, gingerbread, yarn, craftCorner, spoolSeats, toyTrain, hangings } from './props.js';
+import { tape, stitches, button, fishStall, igloo, penguin, sled, nutcracker, candyCane, gingerbread, yarn, craftCorner, spoolSeats, toyTrain, hangings, noticeBoard } from './props.js';
 
 const BULBS = [PAPER.red, PAPER.yellow, PAPER.blue, PAPER.green, PAPER.pink];
 const WINDOW = '#FFE27A';
@@ -19,7 +19,9 @@ export const PLACE = {
   mail: { x: -7.6, z: -4.3 }, sign: { x: 6.3, z: -6.4 }, fire: { x: 9.9, z: -1 },
   man: { x: 9.8, z: 7.8 }, stall: { x: 16.8, z: 7 }, igloo: { x: -16.6, z: 3.5 }, gate: { x: 0, z: 10.7 },
   /* 친구들은 말 거는 범위가 다른 물건과 겹치지 않게 떨어져 서 있어요 */
-  seola: { x: 6.1, z: 3.5 }, puppy: { x: 14.4, z: 2 }, bird: { x: -6, z: 2.7 }, dock: { x: 0, z: 18 }
+  seola: { x: 6.1, z: 3.5 }, puppy: { x: 14.4, z: 2 }, bird: { x: -6, z: 2.7 }, dock: { x: 0, z: 18 },
+  /* 약속 장소 게시판: 비행기에서 내리면 바로 보이게 선착장 왼쪽 물 위에 */
+  board: { x: -2.75, z: 14.4 }
 };
 export const TRAIN_R = 3.7;
 export function walkable(x, z) {
@@ -618,13 +620,14 @@ export function buildWorld(scene, { dday }) {
 
   /* 광장 바깥: 놀 거리와 소품 */
   const man = spot(snowman(), P.man, -.2, 1);
+  put(noticeBoard(), P.board.x, P.board.z, .24);
   spot(fishStall(), P.stall, -.5, 1.65);
   spot(igloo(), P.igloo, .55, 1.75);
   [[-14, 4.6, PAPER.red, .6, 1], [-14.6, 5.6, PAPER.yellow, .2, .72], [-9.4, 8.9, PAPER.sky, -.5, .85]].forEach(([x, z, c, a, s]) => { put(penguin(c), x, z, a, s); round(x, z, .35 * s); });
   put(sled(), 14.4, 9.8, .3); round(14.4, 9.8, 1.2);
   [[-5.6, -7.3, PAPER.red, .25], [8, -7.3, PAPER.green, -.2]].forEach(([x, z, c, a]) => { put(nutcracker(c), x, z, a); round(x, z, .5); });
   put(craftCorner(), -12, .2, .3, .9); round(-12, .2, 1.1);
-  spoolSeats([PAPER.red, PAPER.sky, PAPER.yellow]).forEach((o, i) => { const [x, z] = [[12.2, -1.9], [12.1, -.6], [9.6, 1.6]][i]; put(o, x, z); round(x, z, .42); });
+  spoolSeats([PAPER.red, PAPER.sky, PAPER.yellow]).forEach((o, i) => { const [x, z] = [[12.2, -1.9], [12.1, -.6], [7.9, 1.5]][i]; put(o, x, z); round(x, z, .42); });
   const sweets = new Kit();
   [8.6, 6.8].forEach((z) => { candyCane(sweets, [-1.95, 0, z], 1, Math.PI); candyCane(sweets, [1.95, 0, z], 1); });
   [[-13.2, -3.2, .3, 1], [-12.2, -3.4, .1, .8], [13.6, -4.2, -.3, .9]].forEach(([x, z, a, s]) => { groundSnow(sweets, .5 * s, .4 * s, [x, 0, z]); gingerbread(sweets, [x, 0, z], a, s); });
@@ -642,13 +645,47 @@ export function buildWorld(scene, { dday }) {
     return { x, z, s, obj, shake: 0 };
   });
 
-  /* 트리 아래 선물: 방명록 편지 수만큼 늘어나요 */
+  /* 트리 아래 선물(장식 3개)과, 방명록 편지 수만큼 트리 가지 끝에 매달리는 소원카드 */
   const gifts = new THREE.Group();
   scene.add(gifts);
+  const cards = new THREE.Group();
+  cards.position.set(PLACE.tree.x, 0, PLACE.tree.z);
+  gifts.add(cards);
+  const CARD_COLORS = [PAPER.pink, PAPER.yellow, PAPER.sky, '#9BDB8A', SNOW, PAPER.orange, '#C9B5F2'];
+  const cardKinds = CARD_COLORS.map((c) => {
+    const k = new Kit(), tagPts = [[-.11, 0], [.11, 0], [.17, -.06], [.17, -.44], [-.17, -.44], [-.17, -.06]];
+    k.stick([0, .02, 0], [0, -.15, -.01], .011, '#FFFDF6', { n: 4 });
+    k.sheet(tagPts, c, { t: .03, p: [0, -.14, 0], edge: c === SNOW ? '#E9DCC6' : '#FFFFFF', wobble: .006 });
+    k.ring(.032, .012, '#E8B83A', { p: [0, -.19, .02], n: 8 });
+    [-.27, -.34, -.41].forEach((y, i) => k.stick([-.1, y, .02], [.1 - i * .04, y + .005, .02], .009, '#8A6B55', { n: 4 }));
+    return k.build({ receive: false });
+  });
+  /* 매달 자리: 층마다 가지 끝(테두리)을 따라, 앞쪽부터 채워요 */
+  const RIMS = [[2.95, .85, 12, 1.1], [2.4, 2.3, 11, 1.5], [1.85, 3.75, 9, 1.35], [1.25, 5.15, 6, 1.1]];
+  const cardSlots = [];
+  RIMS.forEach(([r, y, n, s], t) => {
+    for (let j = 0; j < n; j++) {
+      const a = (j + (t % 2) * .5) / n * Math.PI * 2, rnd = seeded(300 + t * 20 + j), R = r * .97 + (t ? .2 : .1) + (t === 3 ? .06 : 0);
+      cardSlots.push({ a, s, p: [Math.sin(a) * R, y + .02, Math.cos(a) * R], order: Math.cos(a) + rnd() * .55 });
+    }
+  });
+  cardSlots.sort((p, q) => q.order - p.order);
+  let cardsReady = false;
+  function setCards(count) {
+    const want = Math.min(cardSlots.length, count);
+    while (cards.children.length < want) {
+      const i = cards.children.length, slot = cardSlots[i], g = cardKinds[i % cardKinds.length].clone();
+      g.position.set(...slot.p); g.rotation.set(0, slot.a + (seeded(500 + i)() - .5) * .3, 0); g.scale.setScalar(slot.s);
+      g.userData = { slot, born: cardsReady ? performance.now() : 0, kick: 0 };
+      g.traverse((o) => { o.frustumCulled = false; });
+      cards.add(g);
+    }
+    cardsReady = true;
+  }
   function setGifts(count) {
-    const want = Math.min(26, 3 + count);
-    while (gifts.children.length < want) {
-      const i = gifts.children.length, rnd = seeded(100 + i), a = -1.5 + ((i * .618) % 1) * 3, r = 2.15 + (i % 3) * .4, w = .46 + rnd() * .3, h = .36 + rnd() * .36;
+    setCards(count);
+    while (gifts.children.length < 4) {
+      const i = gifts.children.length - 1, rnd = seeded(100 + i), a = -1.5 + ((i * .618) % 1) * 3, r = 2.15 + (i % 3) * .4, w = .46 + rnd() * .3, h = .36 + rnd() * .36;
       const c = [PAPER.pink, PAPER.sky, PAPER.yellow, PAPER.red, PAPER.lime, PAPER.purple][i % 6], band = i % 2 ? SNOW : c === PAPER.red ? PAPER.yellow : PAPER.red;
       const k = new Kit();
       k.box(w, h, w, c, { p: [0, h / 2, 0] }).box(w * .2, h + .02, w + .02, band, { p: [0, h / 2, 0] }).box(w + .02, h + .02, w * .2, band, { p: [0, h / 2, 0] });
@@ -659,6 +696,6 @@ export function buildWorld(scene, { dday }) {
       gifts.add(g);
     }
   }
-  setGifts(0);
-  return { pops, colliders, glows, train, hung, water, heaven, tree, gate, fire, man, cake, cakeHolder, pines, gifts, setGifts, far };
+  setGifts(0); cardsReady = false;
+  return { pops, colliders, glows, train, hung, water, heaven, tree, gate, fire, man, cake, cakeHolder, pines, gifts, cards, setGifts, far };
 }

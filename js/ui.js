@@ -1,5 +1,5 @@
 /* 말풍선, 편지 창(방명록·메뉴·일정), 방명록 저장 */
-import { EVENT, ATTEND, LIMITS, SUPABASE, CAST } from './config.js';
+import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, PLACE_INFO } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -139,6 +139,16 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
     setTimeout(() => { syncViewport(); e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 320);
   });
   syncViewport();
+  /* 네이버 지도는 항상 새 창(새 탭)으로 열어요. 막히면 같은 창에서라도 열어요 */
+  function mapLink(text) {
+    const a = el('a', { class: 'btn green', href: PLACE_INFO.mapUrl, target: '_blank', rel: 'noopener noreferrer', text });
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const w = window.open(PLACE_INFO.mapUrl, '_blank');
+      if (w) { try { w.opener = null; } catch { /* 다른 창이면 무시 */ } } else location.href = PLACE_INFO.mapUrl;
+    });
+    return a;
+  }
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     Object.entries(props).forEach(([k, v]) => {
@@ -258,15 +268,33 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
   function showMenu() {
     openModal((root) => {
       root.append(el('h2', { id: 'modalTitle', text: '보글보글~ 오늘의 솥 요리' }), el('p', { class: 'sub', text: '모닥불 위에서 맛있게 끓고 있어요' }));
-      const grid = el('div', { class: 'menu-grid' });
+      const grid = el('div', { class: 'menu-grid one' });
       grid.innerHTML = `
         <div class="dish" style="--r:-1.5deg"><svg viewBox="0 0 100 70" aria-hidden="true"><path d="M8 26 H92 Q90 64 50 66 Q10 64 8 26Z" fill="#3D4A7A"/><ellipse cx="50" cy="26" rx="42" ry="9" fill="#F6C38A"/><path d="M30 24 q10 -12 20 0 q10 -12 20 0" stroke="#F08A7A" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M36 14 q-4 -6 0 -12 M64 14 q-4 -6 0 -12" stroke="#BFD3EE" stroke-width="3" fill="none"/></svg>
-          <strong>연포탕</strong><span>낙지 쏙~ 시원한 맑은 탕</span></div>
-        <div class="dish" style="--r:1.5deg"><svg viewBox="0 0 100 70" aria-hidden="true"><ellipse cx="50" cy="44" rx="46" ry="22" fill="#6FB7E8"/><path d="M18 42 q9 -16 18 0z M41 36 q9 -16 18 0z M62 42 q9 -16 18 0z" fill="#FFE6C9" stroke="#C99A62" stroke-width="2.5"/><path d="M22 41 l5 -8 M45 35 l5 -8 M66 41 l5 -8" stroke="#C99A62" stroke-width="1.5"/></svg>
-          <strong>조개찜</strong><span>조개 가득 푸짐한 찜</span></div>`;
+          <strong>연포탕</strong><span>낙지 쏙~ 시원한 맑은 탕</span></div>`;
       const actions = el('div', { class: 'actions' });
-      actions.append(el('a', { class: 'btn green', href: EVENT.placeUrl, target: '_blank', rel: 'noopener noreferrer', text: '후보 장소 보러가기 (네이버 지도)' }));
-      root.append(grid, el('p', { text: '장소는 아직 고르는 중이에요! 링크에서 후보 장소를 미리 구경해 주세요.' }), actions);
+      actions.append(mapLink('찾아가는 길 (네이버 지도)'));
+      root.append(grid, el('p', { text: `모임 날 ${PLACE_INFO.name}에서 진짜 연포탕을 먹어요!` }), actions);
+    });
+  }
+
+  /* 선착장 옆 게시판: 약속 장소를 한눈에 */
+  function showPlace() {
+    openModal((root) => {
+      root.append(el('h2', { id: 'modalTitle', text: '약속 장소 게시판' }), el('p', { class: 'sub', text: '여기서 만나요!' }), el('div', { class: 'dday', text: ddayLabel() }));
+      [['장소', PLACE_INFO.name], ['주소', PLACE_INFO.address], ['날짜', EVENT.dateLabel], ['시간', EVENT.timeLabel], ['메뉴', EVENT.menu]].forEach(([k, v]) => {
+        const row = el('div', { class: 'info-row' });
+        row.append(el('b', { text: k }), el('span', { text: v }));
+        root.append(row);
+      });
+      const actions = el('div', { class: 'actions' });
+      const copy = el('button', { class: 'btn', type: 'button', text: '주소 복사' });
+      copy.addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(PLACE_INFO.address); copy.textContent = '복사했어요!'; }
+        catch { copy.textContent = PLACE_INFO.address; }
+      });
+      actions.append(mapLink('찾아가는 길 (네이버 지도)'), copy);
+      root.append(actions);
     });
   }
 
@@ -276,7 +304,8 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
       'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//seola-party//invite//KO', 'BEGIN:VEVENT',
       'UID:seola-31-xmas-2026@invite', `DTSTAMP:${fmt(new Date().toISOString())}`,
       `DTSTART:${fmt(EVENT.startUtc)}`, `DTEND:${fmt(EVENT.endUtc)}`,
-      `SUMMARY:${EVENT.title}`, `DESCRIPTION:메뉴: 연포탕 & 조개찜\\n장소 후보: ${EVENT.placeUrl}`,
+      `SUMMARY:${EVENT.title}`, `LOCATION:${PLACE_INFO.name} (${PLACE_INFO.address})`,
+      `DESCRIPTION:메뉴: ${EVENT.menu}\\n찾아가는 길: ${PLACE_INFO.mapUrl}`,
       'END:VEVENT', 'END:VCALENDAR'
     ].join('\r\n');
     const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
@@ -290,7 +319,7 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
   function showInfo() {
     openModal((root) => {
       root.append(el('h2', { id: 'modalTitle', text: '마을 잔치 안내' }), el('p', { class: 'sub', text: '표지판을 따라오세요!' }), el('div', { class: 'dday', text: ddayLabel() }));
-      [['날짜', EVENT.dateLabel], ['시간', EVENT.timeLabel], ['주인공', '염설아 (31번째 생일 · 12월 23일)'], ['메뉴', '연포탕 or 조개찜']].forEach(([k, v]) => {
+      [['날짜', EVENT.dateLabel], ['시간', EVENT.timeLabel], ['장소', PLACE_INFO.name], ['주인공', '염설아 (31번째 생일 · 12월 23일)'], ['메뉴', EVENT.menu]].forEach(([k, v]) => {
         const row = el('div', { class: 'info-row' });
         row.append(el('b', { text: k }), el('span', { text: v }));
         root.append(row);
@@ -298,9 +327,9 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
       const actions = el('div', { class: 'actions' });
       const cal = el('button', { class: 'btn', type: 'button', text: '내 캘린더에 추가' });
       cal.addEventListener('click', downloadIcs);
-      actions.append(cal, el('a', { class: 'btn green', href: EVENT.placeUrl, target: '_blank', rel: 'noopener noreferrer', text: '후보 장소 보기' }));
+      actions.append(cal, mapLink('찾아가는 길 (네이버 지도)'));
       root.append(actions);
     });
   }
-  return { get open() { return !modal.hidden; }, mail: showGuestbook, menu: showMenu, info: showInfo, close: closeModal };
+  return { get open() { return !modal.hidden; }, mail: showGuestbook, menu: showMenu, info: showInfo, place: showPlace, close: closeModal };
 }

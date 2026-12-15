@@ -282,3 +282,35 @@ export function seaplane() {
   root.traverse((o) => { o.frustumCulled = false; });
   return { root, prop, seat: new THREE.Vector3(0, 1.05, -.1) };
 }
+
+/* ---------- 약속 장소 게시판: 코르크판에 쪽지를 압정으로 꽂았어요 (물 위 말뚝에 서 있어요) ---------- */
+export function noticeBoard() {
+  const k = new Kit(), CORK = '#C99A62', LEAF = '#9BDB8A';
+  [-1.32, 1.32].forEach((x) => k.cyl(.1, .13, 4.9, PAPER.bark, { p: [x, .75, -.02], n: 8, bucket: 'kraft' }));
+  k.sheet(rect(3.15, 2.2, 0, .92), PAPER.bark, { t: .14, p: [0, 0, .02], bucket: 'kraft' });
+  k.sheet(rect(2.88, 1.94, 0, 1.05), CORK, { t: .06, p: [0, 0, .1], bucket: 'kraft' });
+  /* 눈 덮인 작은 지붕 */
+  k.sheet([[-1.8, 0], [1.8, 0], [1.5, .4], [-1.5, .4]], PAPER.red, { t: .55, p: [0, 3.1, .04], bucket: 'crayon' });
+  k.ball(1, SNOW, { p: [0, 3.5, .04], s: [1.62, .15, .32], bucket: 'snow' });
+  /* 머리띠 · 쪽지 · 지도 */
+  k.sheet(rect(1.8, .48), PAPER.red, { t: .04, p: [0, 2.6, .15], r: [0, 0, -.02] });
+  k.sheet(rect(1.78, .8), SNOW, { t: .03, p: [-.43, 1.6, .14], r: [0, 0, .03] });
+  k.sheet(rect(.88, .8), PAPER.yellow, { t: .03, p: [.92, 1.56, .14], r: [0, 0, -.06] });
+  k.stick([.56, 1.74, .17], [1.3, 2.2, .17], .03, SNOW).stick([.58, 2.12, .17], [1.26, 1.7, .17], .03, SNOW).stick([.7, 1.62, .17], [.74, 2.3, .17], .022, PAPER.sky);
+  k.ball(.11, PAPER.red, { p: [1, 2.08, .21], s: [1, 1, .5], n: 10, m: 8 }).sheet([[-.08, 0], [.08, 0], [0, -.16]], PAPER.red, { t: .05, p: [1, 2.06, .2] });
+  k.ball(.045, SNOW, { p: [1, 2.09, .26], n: 6, m: 5 });
+  k.sheet(rect(2.4, .42), LEAF, { t: .03, p: [0, 1.12, .14], r: [0, 0, -.015] });
+  [[-1.22, 2.36, PAPER.blue], [.36, 2.37, PAPER.pink], [.92, 2.31, PAPER.blue], [-1.1, 1.5, PAPER.yellow], [1.1, 1.48, PAPER.red]].forEach(([x, y, c]) => k.ball(.065, c, { p: [x, y, .19], n: 8, m: 6 }));
+  tape(k, .5, PAPER.pink, { p: [-1.32, 2.88, .15], r: [0, 0, .6] });
+  tape(k, .5, PAPER.yellow, { p: [1.3, 1.08, .15], r: [0, 0, .7] });
+  /* 물에 꽂힌 말뚝 아래로 동그랗게 이는 물결 */
+  [-1.32, 1.32].forEach((x) => k.ring(.28, .04, SNOW, { p: [x, -1.24, -.02], r: [HALF, 0, 0], n: 16 }));
+  const g = k.build();
+  const font = { font: 'Gaegu', weight: 700 };
+  [['약속 장소', 1.5, 2.84, 0, { w: 384, h: 110, size: 80, color: SNOW }],
+    ['무교동유정낙지', 1.66, 2.15, -.43, { w: 512, h: 110, size: 74, color: INK }],
+    ['본점 · 연포탕', 1.3, 1.84, -.43, { w: 448, h: 110, size: 70, color: '#B33429' }],
+    ['찾아가는 길 →', 1.7, 1.33, 0, { w: 448, h: 110, size: 70, color: '#2C6B3A' }]
+  ].forEach(([text, w, y, x, o]) => { const t = textPlane(text, w, { ...o, ...font }); t.position.set(x, y, .19); g.add(t); });
+  return g;
+}

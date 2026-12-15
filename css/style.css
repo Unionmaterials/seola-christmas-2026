@@ -233,3 +233,13 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
   .picker h1 { margin-bottom: 4px; font-size: 22px; }
   .pick { padding: 5px 6px 4px; gap: 0; } .pick img { height: 58px; } .pick b { font-size: 20px; } .pick span { display: none; }
 }
+
+/* 메뉴가 하나일 때 */
+.menu-grid.one { grid-template-columns: minmax(0, 260px); justify-content: center; }
+/* 미니게임 남은 시간 */
+.game-bar { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 22px); z-index: 6; transform: translateX(-50%); padding: 6px 22px 8px; font: 400 24px/1.2 "Single Day"; color: var(--red); background: var(--paper); border-radius: 16px; box-shadow: 0 4px 0 var(--kraft-deep); pointer-events: none; white-space: nowrap; }
+.game-bar[hidden] { display: none; }
+.game-bar.hurry { animation: hurry .45s ease-in-out infinite alternate; }
+@keyframes hurry { to { transform: translateX(-50%) scale(1.12) rotate(-2deg); } }
+.talking .game-bar { opacity: 0; }
+.touch .game-bar { bottom: auto; top: calc(var(--safe-t) + 172px); font-size: 22px; }

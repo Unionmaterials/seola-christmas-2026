@@ -1,6 +1,6 @@
 /* 마을 진행: 카메라, 조작, 이벤트 */
 import * as THREE from 'three';
-import { PAPER, CAST, LINES, STAR_HINTS, STAR_TOTAL, ATTEND } from './config.js';
+import { PAPER, CAST, LINES, STAR_HINTS, STAR_TOTAL, ATTEND, GAMES } from './config.js';
 import { MAT, bendDrop } from './paper.js';
 import { buildWorld, walkable, onIce, PLACE } from './world.js';
 import { loadCast, Sticker, makeStarPiece, Bits, Fireworks, Snowfall, Footprints } from './actors.js';
@@ -121,7 +121,7 @@ async function start() {
     onOpen() { audio.paper(); release(); },
     onClose() { canvasEl.focus({ preventScroll: true }); },
     onLetters(list) { letters = list; world.setGifts(list.length); },
-    onSent() { audio.pick(); bits.burst([PLACE.mail.x, 2.4, PLACE.mail.z], 60, CONFETTI, { speed: 4.5 }); }
+    onSent() { audio.pick(); bits.burst([PLACE.mail.x, 2.4, PLACE.mail.z], 60, CONFETTI, { speed: 4.5 }); setTimeout(() => tip('트리에 소원카드가 하나 더 매달렸어요!', 4500), 600); }
   });
   guestbook.list().then((list) => { letters = list; world.setGifts(list.length); }).catch((e) => console.warn('편지를 못 불러왔어요', e));
 
@@ -136,12 +136,12 @@ async function start() {
     try { await fn(); } catch (e) { console.error(e); } finally { busy = false; focusOn = null; }
   }
   const isSeola = () => player.id === 'seola';
-  function npcTalk(id) {
-    const npc = npcs[id], L = LINES[id];
-    npc.lookX = clamp((pos.x - npc.root.position.x) * .3, -.5, .5);
-    player.lookX = clamp((npc.root.position.x - pos.x) * .3, -.5, .5);
-    npc.hop(.45);
-    return scene_({ x: (pos.x + npc.root.position.x) / 2, z: (pos.z + npc.root.position.z) / 2 }, async () => {
+  async function npcTalk(id) {
+    const npc = npcs[id], L = LINES[id], G = GAMES[id];
+    const face = () => { npc.lookX = clamp((pos.x - npc.root.position.x) * .3, -.5, .5); player.lookX = clamp((npc.root.position.x - pos.x) * .3, -.5, .5); };
+    face(); npc.hop(.45);
+    let chase = false;
+    await scene_({ x: (pos.x + npc.root.position.x) / 2, z: (pos.z + npc.root.position.z) / 2 }, async () => {
       let lines;
       if (wished) lines = L.party;
       else if (lit) lines = L.lit;
@@ -152,22 +152,153 @@ async function start() {
       } else lines = [...L.hint, hint()];
       met[id] = true;
       if (id === 'seola' || isSeola()) told = true;
-      await talk.say(id, lines);
+      /* 이야기 끝에 놀자고 해요 */
+      const p = await talk.say(id, [...lines, G.ask], [['play', G.go], ['', '다음에']]);
+      if (p === 'play') { if (id === 'puppy') chase = true; else if (await (id === 'seola' ? playRps : playCham)(npc, face)) await gameWon(id); else await gameLost(id); }
       npc.lookX = 0; player.lookX = 0;
     });
+    if (chase) startTag(npc);
   }
+
+  /* ---------- 친구들과 미니게임 ---------- */
+  async function gameWon(id) {
+    audio.fanfare(); player.hop(1.1, true);
+    bits.burst([pos.x, 2, pos.z], 80, CONFETTI, { speed: 5, up: 3, life: 2 });
+    await wait(500); await talk.say(id, GAMES[id].win);
+  }
+  async function gameLost(id) {
+    const n = npcs[id]; if (n) { n.hop(1.1, true); bits.burst([n.root.position.x, 2, n.root.position.z], 30, CONFETTI, { speed: 3, life: 1.4 }); }
+    audio.pop(); await wait(400); await talk.say(id, GAMES[id].lose);
+  }
+  /* 설아: 가위바위보, 두 판 먼저 */
+  async function playRps(npc, face) {
+    const HAND = { s: '✌️ 가위', r: '✊ 바위', p: '🖐️ 보' }, BEATS = { r: 's', s: 'p', p: 'r' };
+    let me = 0, you = 0;
+    while (me < 2 && you < 2) {
+      face();
+      const mine = await talk.say(npc.id, [me + you ? `${me} : ${you}! 다음 판, 가위... 바위...` : '가위... 바위...'], [['s', HAND.s], ['r', HAND.r], ['p', HAND.p]]);
+      const theirs = 'srp'[Math.floor(Math.random() * 3)];
+      npc.hop(.55); player.hop(.55); audio.pop();
+      let said;
+      if (mine === theirs) said = `보! 나도 ${HAND[theirs]}! 비겼다, 다시!`;
+      else if (BEATS[mine] === theirs) { me++; said = `보! 나는 ${HAND[theirs]}... 네가 이겼어!`; bits.burst([pos.x, 2.2, pos.z], 16, [PAPER.yellow, '#FFFDF6'], { speed: 2.5, life: 1 }); }
+      else { you++; said = `보! 나는 ${HAND[theirs]}! 내가 이겼다~`; npc.hop(.8, true); }
+      await talk.say(npc.id, [said]);
+    }
+    return me > you;
+  }
+  /* 주노니: 참참참. 번갈아 가리키고 고개를 돌려요, 두 점 먼저 */
+  async function playCham(npc, face) {
+    const SIDE = { l: '왼쪽', r: '오른쪽' };
+    let me = 0, you = 0;
+    for (let round = 0; me < 2 && you < 2 && round < 10; round++) {
+      face();
+      const attack = round % 2 === 1, score = `(${me} : ${you})`;
+      const mine = await talk.say(npc.id, [attack ? `...이번엔 네가 가리켜. ${score} 참, 참...` : `...내가 가리킬게. ${score} 참, 참...`],
+        attack ? [['l', '👈 왼쪽 가리키기'], ['r', '오른쪽 가리키기 👉']] : [['l', '👈 왼쪽 보기'], ['r', '오른쪽 보기 👉']]);
+      const theirs = Math.random() < .5 ? 'l' : 'r';
+      npc.lookX = theirs === 'l' ? -.9 : .9; player.lookX = mine === 'l' ? -.9 : .9; audio.pop();
+      let said;
+      if (mine !== theirs) said = attack ? `참! ...나는 ${SIDE[theirs]}을 봤어. 피했다.` : `참! ...${SIDE[theirs]}을 가리켰는데. 피했네.`;
+      else if (attack) { me++; said = `참! ...${SIDE[theirs]}... 걸렸다.`; bits.burst([pos.x, 2.2, pos.z], 16, [PAPER.yellow, '#FFFDF6'], { speed: 2.5, life: 1 }); }
+      else { you++; said = `참! ...${SIDE[theirs]}. 잡았다.`; npc.hop(.8, true); }
+      await talk.say(npc.id, [said]);
+    }
+    return me > you;
+  }
+  /* 긔미연희: 술래잡기. 20초 안에 붙잡으면 이겨요 */
+  const TAG_SEC = 20;
+  let tag = null;
+  function startTag(npc) {
+    tag = { npc, left: TAG_SEC, ready: 1.6, vx: 0, vz: 0, wander: Math.random() * 6.3, home: false };
+    $('gameBar').hidden = false; npc.hop(.9, true); audio.pop();
+    tip('긔미연희를 붙잡아요! 가까이 가면 잡혀요', 3200);
+  }
+  const clearAt = (x, z) => walkable(x, z) && z < 9.4 && world.colliders.every((c) => (c.r ? Math.hypot(x - c.x, z - c.z) > c.r + .5 : Math.hypot(x - c.x, z - c.z) > Math.max(c.hx, c.hz) + .45));
+  /* 16방향을 둘러보고, 가고 싶은 쪽이면서 앞이 넓게 트인 길을 골라요 */
+  function runTo(n, ax, az, speed, dt) {
+    const p = n.root.position;
+    let best = null, bestScore = -9;
+    for (let i = 0; i < 16; i++) {
+      const a = i / 16 * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a);
+      let open = 0;
+      for (let s = .5; s <= 4; s += .5) { if (!clearAt(p.x + dx * s, p.z + dz * s)) break; open = s; }
+      if (open < .5) continue;
+      const score = dx * ax + dz * az + open / 4 * 1.3;
+      if (score > bestScore) { bestScore = score; best = [dx, dz]; }
+    }
+    const [dx, dz] = best || [ax, az], q = Math.min(1, dt * 7);
+    tag.vx += (dx * speed - tag.vx) * q; tag.vz += (dz * speed - tag.vz) * q;
+    const nx = p.x + tag.vx * dt, nz = p.z + tag.vz * dt;
+    if (walkable(nx, nz)) { p.x = nx; p.z = nz; } else { tag.vx *= .3; tag.vz *= .3; }
+    n.speed = Math.hypot(tag.vx, tag.vz); n.dirX = tag.vx / 5;
+  }
+  function updateTag(dt) {
+    if (!tag) return;
+    const n = tag.npc, p = n.root.position, bar = $('gameBar');
+    if (tag.home) {
+      const [hx, hz] = SPOTS[n.id], dx = hx - p.x, dz = hz - p.z, d = Math.hypot(dx, dz);
+      if (busy) { n.speed = 0; return; }
+      if (d < .1) { p.x = hx; p.z = hz; n.speed = 0; tag = null; return; }
+      /* 집 근처에서는 곧장, 멀면 물건을 피해 돌아가요 */
+      if (d < 1.6) { const step = Math.min(d, 2.4 * dt); p.x += dx / d * step; p.z += dz / d * step; n.speed = 2.4; n.dirX = dx / d * .5; }
+      else runTo(n, dx / d, dz / d, 2.8, dt);
+      return;
+    }
+    if (!free()) { n.speed = 0; return; }
+    const dx = p.x - pos.x, dz = p.z - pos.z, d = Math.hypot(dx, dz) || .01;
+    /* 처음 1.6초는 긔미연희가 먼저 도망가요 */
+    if (tag.ready > 0) { tag.ready -= dt; bar.textContent = tag.ready > .8 ? '🐶 준비...' : '🐶 시작!'; }
+    else {
+      tag.left -= dt;
+      bar.textContent = `🐶 긔미연희 잡기 · ${Math.max(0, Math.ceil(tag.left))}초`;
+      bar.classList.toggle('hurry', tag.left < 5);
+      if (d < 1.2 || tag.left <= 0) { endTag(d < 1.2); return; }
+    }
+    let ax, az, speed;
+    if (tag.ready > 0) { const c = Math.hypot(p.x, p.z + 1) || 1; ax = dx / d * .4 - p.x / c; az = dz / d * .4 - (p.z + 1) / c; speed = 5.4; }
+    else if (d < 7.5) {
+      /* 트리 둘레를 빙빙 돌면서 도망가요. 돌던 방향을 웬만하면 유지해요 */
+      const cx = p.x, cz = p.z + 1, cl = Math.hypot(cx, cz) || 1, tx = -cz / cl, tz = cx / cl;
+      if (!tag.spin || (tx * dx + tz * dz) * tag.spin < -.6 * d) tag.spin = tx * dx + tz * dz >= 0 ? 1 : -1;
+      ax = dx / d * .55 + tx * tag.spin * .85; az = dz / d * .55 + tz * tag.spin * .85; speed = d < 2.6 ? 5.35 : 4.85;
+    }
+    else { tag.wander += (Math.random() - .5) * dt * 4; ax = Math.cos(tag.wander); az = Math.sin(tag.wander); speed = 2; }
+    /* 구석에 몰리지 않게 광장 쪽으로 조금씩 끌어당겨요 */
+    ax -= p.x / 14; az -= (p.z + 1) / 9;
+    const l = Math.hypot(ax, az) || 1;
+    runTo(n, ax / l, az / l, speed, dt);
+    if (Math.random() < dt * .8) n.hop(.35);
+  }
+  function endTag(won) {
+    const n = tag.npc;
+    tag.home = true; n.speed = 0;
+    const bar = $('gameBar'); bar.hidden = true; bar.classList.remove('hurry');
+    release();
+    const mid = { x: (pos.x + n.root.position.x) / 2, z: (pos.z + n.root.position.z) / 2 };
+    n.lookX = clamp((pos.x - n.root.position.x) * .3, -.5, .5);
+    scene_(mid, () => (won ? gameWon(n.id) : gameLost(n.id))).then(() => { n.lookX = 0; });
+  }
+  /* 트리를 누르면 매달린 소원카드(방명록 편지)를 하나씩 읽어요 */
   function treeAction() {
     return scene_({ x: 0, z: PLACE.tree.z + 4, far: true }, async () => {
       if (!lit && found === STAR_TOTAL) { await lightTree(); return; }
-      const lines = lit ? LINES.tree.lit : [...LINES.tree.empty, `별 조각을 ${STAR_TOTAL - found}개 더 찾으면 달 수 있어요.`];
-      const pick = await talk.say('', lines, [['gift', '편지 선물 열기'], ['bye', '그만 보기']]);
-      if (pick !== 'gift') return;
-      if (!letters.length) { await talk.say('', ['아직 도착한 편지가 없어요. 우체통에 첫 번째 편지를 넣어 주세요!']); return; }
-      let i = Math.floor(Math.random() * letters.length), again = true;
+      const n = letters.length, cardsSay = n ? `가지마다 소원카드가 ${n}장 매달려 있어요.` : '아직 매달린 소원카드가 없어요.';
+      const lines = lit ? [...LINES.tree.lit, cardsSay] : [...LINES.tree.empty, cardsSay, `별 조각을 ${STAR_TOTAL - found}개 더 찾으면 꼭대기에 달 수 있어요.`];
+      if (!n) { await talk.say('', [...lines, '우체통에 편지를 넣으면 첫 번째 소원카드가 달려요!']); return; }
+      const pick = await talk.say('', lines, [['read', '소원카드 읽기'], ['bye', '그만 보기']]);
+      if (pick !== 'read') return;
+      let i = 0, again = true;
       while (again) {
-        const l = letters[i++ % letters.length];
-        audio.pop(); bits.burst([pos.x, 1.6, pos.z - 1], 18, CONFETTI, { speed: 2.5, life: 1.2 });
-        again = await talk.say(`${l.name} · ${ATTEND[l.attend] || ''}`, [l.message], [['next', '다음 편지'], ['', '닫기']]) === 'next';
+        /* 편지는 최신순이고, 카드는 먼저 온 편지부터 달려 있어요 */
+        const k = i++ % n, l = letters[k], card = world.cards.children[(n - 1 - k) % Math.max(1, world.cards.children.length)];
+        if (card) {
+          card.userData.kick = 1;
+          const p = card.userData.slot.p;
+          bits.burst([world.cards.position.x + p[0], p[1] - .3, world.cards.position.z + p[2] + .2], 16, [PAPER.yellow, '#FFE9B0', '#FFFDF6'], { speed: 2, life: 1.1 });
+        }
+        audio.pop();
+        again = await talk.say(`${l.name} · ${ATTEND[l.attend] || ''}`, [l.message], n > 1 ? [['next', `다음 카드 (${k + 1}/${n})`], ['', '닫기']] : [['', '닫기']]) === 'next';
       }
     });
   }
@@ -255,11 +386,12 @@ async function start() {
   const spots = [
     { ...PLACE.mail, h: 2.9, r: 2.1, label: '편지 쓰기', run: () => modals.mail() },
     { ...PLACE.sign, h: 3.7, r: 2.1, label: '일정 보기', run: () => modals.info() },
+    { ...PLACE.board, h: 3.6, r: 3, label: '약속 장소 보기', run: () => modals.place() },
     { ...PLACE.fire, h: 3.5, r: 2.7, label: '솥 들여다보기', run: () => modals.menu() },
     { ...PLACE.stall, h: 4, r: 2.8, label: '붕어빵 사기', run: stallAction },
     { ...PLACE.igloo, h: 2.6, r: 2.9, label: '이글루 엿듣기', run: iglooAction },
     { ...PLACE.man, h: 3.1, r: 2.2, label: '눈사람에게 말 걸기', run: snowmanAction },
-    { ...PLACE.tree, h: 3.6, get r() { return this.hot() ? 5.4 : 4.4; }, label: () => (!lit && found === STAR_TOTAL ? '별 달기!' : '트리 보기'), hot: () => !lit && found === STAR_TOTAL, run: treeAction },
+    { ...PLACE.tree, h: 3.6, get r() { return this.hot() ? 5.4 : 4.4; }, label: () => (!lit && found === STAR_TOTAL ? '별 달기!' : letters.length ? '소원카드 읽기' : '트리 보기'), hot: () => !lit && found === STAR_TOTAL, run: treeAction },
     { ...PLACE.cake, h: 3.5, r: 2.9, label: () => (wished ? '케이크 보기' : '촛불 끄기'), on: () => world.cakeHolder.visible, run: cakeAction },
     ...world.pines.filter((p) => walkable(p.x, p.z + 1)).map((p) => ({ x: p.x, z: p.z, h: 3 * p.s, r: p === world.pines[0] ? 2.5 : 1.6 + .3 * p.s, label: '나무 흔들기', weak: true, run: () => shakePine(p) }))
   ];
@@ -386,7 +518,7 @@ async function start() {
   }
   function movePlayer(dt) {
     let ix = 0, iz = 0;
-    if (free()) {
+    if (free() && !(tag && tag.ready > 0)) {
       if (stick.on) { ix = stick.x; iz = stick.y; }
       else if (keys.size) { ix = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0); iz = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0); const l = Math.hypot(ix, iz) || 1; ix /= l; iz /= l; }
       else if (goal) {
@@ -474,7 +606,7 @@ async function start() {
       look.copy(eye).add(far); eye.lerp(wantEye, q); look.lerp(wantLook, q);
     } else {
       camSpeed += ((focusOn ? 4 : 7) - camSpeed) * Math.min(1, dt * .7);
-      zoom += ((wide ? 2.15 : zoomGoal) - zoom) * Math.min(1, dt * 4);
+      zoom += ((wide ? 2.15 : tag && !tag.home ? Math.max(zoomGoal, aspect < .8 ? 1.75 : 1.45) : zoomGoal) - zoom) * Math.min(1, dt * 4);
       const t = focusOn || pos;
       cameraFor(wide && !focusOn ? { x: pos.x * .35, z: clamp(pos.z, -2, 10) } : t, focusOn ? (focusOn.far ? 1.12 : .82) : zoom, focusOn && focusOn.far);
       const q = 1 - Math.exp(-dt * camSpeed); eye.lerp(wantEye, q); look.lerp(wantLook, q);
@@ -592,6 +724,15 @@ async function start() {
     litLevel += ((lit ? 1 : 0) - litLevel) * Math.min(1, dt * 2);
     world.tree.lights.forEach((m, i) => { const tw = .5 + .5 * Math.sin(clock * 3 + i * 2.1), v = .38 + litLevel * (.45 + tw * .75); m.color.setRGB(v, v, v); });
     world.tree.halo.material.opacity = lit ? .75 + Math.sin(clock * 2.4) * .2 : .4;
+    /* 소원카드: 바람에 살랑, 새로 달리면 톡 튀어나오고, 읽을 때는 크게 흔들려요 */
+    const now = performance.now();
+    world.cards.children.forEach((c, i) => {
+      const u = c.userData, grow = u.born ? Math.min(1, (now - u.born) / 650) : 1;
+      u.kick = Math.max(0, u.kick - dt * .9);
+      c.scale.setScalar(u.slot.s * (grow < 1 ? Math.max(.01, backOut(grow)) : 1 + Math.sin(u.kick * 12) * .12 * u.kick));
+      c.rotation.z = Math.sin(clock * 1.4 + i * 1.7) * .07 + Math.sin(u.kick * 16) * .45 * u.kick;
+      c.rotation.x = Math.sin(clock * 1.1 + i) * .05;
+    });
     world.heaven.clouds.forEach((c, i) => { c.position.x = c.userData.x + Math.sin(clock * .05 + i * 2) * 2.5; c.rotation.z = Math.sin(clock * .4 + i) * .015; });
     const st = (clock + 9) % 30 / 15;
     world.heaven.sleigh.position.set(-44 + st * 70, 1.2 + Math.sin(st * 2.2) * 3, -60); world.heaven.sleigh.rotation.z = .1 - st * .06;
@@ -621,7 +762,8 @@ async function start() {
     updatePlane(dt);
     if (player) {
       if (mode !== 'fly') movePlayer(dt); else if (offing) player.update(0, 0, 0, clock); else seatPlayer(dt);
-      Object.values(npcs).forEach((n) => { if (talk.open && $('talkName').textContent === n.info.name && $('talkNext').hidden) n.talking = .1; n.update(dt, 0, 0, clock); if (!busy && Math.random() < dt * .07) n.hop(.4); });
+      updateTag(dt);
+      Object.values(npcs).forEach((n) => { if (talk.open && $('talkName').textContent === n.info.name && $('talkNext').hidden) n.talking = .1; n.update(dt, n.speed || 0, n.dirX || 0, clock); if (!busy && Math.random() < dt * .07) n.hop(.4); });
       findNear(); drawPrompt();
       prints.update(dt);
     }
@@ -642,7 +784,7 @@ async function start() {
       if (key === id) { player = s; return; }
       const [x, z] = SPOTS[key];
       s.root.position.set(x, 0, z); npcs[key] = s;
-      s.spot = { x, z, h: s.info.height + .5, r: 2.6, label: `${s.info.name}에게 말 걸기`, run: () => npcTalk(key) };
+      s.spot = { x, z, h: s.info.height + .5, r: 2.6, label: `${s.info.name}에게 말 걸기`, on: () => !tag || tag.npc !== s, run: () => npcTalk(key) };
     });
     $('picker').hidden = true; $('coverWrap').hidden = true;
     Object.values(stars).forEach((s) => { if (s.mesh) s.mesh.visible = true; });
@@ -667,7 +809,10 @@ async function start() {
     await wait(reduceMotion ? 0 : 900);
     picking = true; $('picker').hidden = false;
   }
-  const welcome = () => tip(touchDevice ? '화면을 밀어서 걷고, 궁금한 걸 톡 눌러 보세요!' : '방향키나 마우스로 걷고, 스페이스로 말을 걸어 보세요!', 6500);
+  const welcome = () => {
+    tip(touchDevice ? '화면을 밀어서 걷고, 궁금한 걸 톡 눌러 보세요!' : '방향키나 마우스로 걷고, 스페이스로 말을 걸어 보세요!', 6500);
+    setTimeout(() => { if (mode === 'play' && !busy) tip('선착장 옆 게시판에 약속 장소가 붙어 있어요!', 5500); }, 7000);
+  };
   const order = ['bird', 'puppy', 'seola'];
   order.forEach((id) => {
     const b = document.createElement('button'), img = new Image(), name = document.createElement('b'), note = document.createElement('span');
@@ -697,7 +842,7 @@ async function start() {
       $('openBtn').classList.add('hidden'); $('coverWrap').classList.add('leaving'); openCard();
     }, { once: true });
   }
-  if (['localhost', '127.0.0.1'].includes(location.hostname)) window.village = { pos, stars, world, camera, renderer, scene, spots, npcs, watchSky, plane, card, setCard, get state() { return { mode, found, lit, wished, busy, near: shownLabel, goal, pixelRatio, skyView, zoom, showLeft: showEnd - clock }; } };
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) window.village = { get tag() { return tag; }, startTag: (id) => startTag(npcs[id]), pos, stars, world, camera, renderer, scene, spots, npcs, watchSky, plane, card, setCard, get state() { return { mode, found, lit, wished, busy, near: shownLabel, goal, pixelRatio, skyView, zoom, showLeft: showEnd - clock }; } };
   requestAnimationFrame((t) => { last = t; frame(t); });
 }
 
