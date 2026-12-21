@@ -283,7 +283,7 @@ export function seaplane() {
   return { root, prop, seat: new THREE.Vector3(0, 1.05, -.1) };
 }
 
-/* ---------- 약속 장소 게시판: 코르크판에 쪽지를 압정으로 꽂았어요 (물 위 말뚝에 서 있어요) ---------- */
+/* ---------- 결과 보고 게시판: 코르크판에 쪽지와 그날 사진을 압정으로 꽂았어요 (물 위 말뚝에 서 있어요) ---------- */
 export function noticeBoard() {
   const k = new Kit(), CORK = '#C99A62', LEAF = '#9BDB8A';
   [-1.32, 1.32].forEach((x) => k.cyl(.1, .13, 4.9, PAPER.bark, { p: [x, .75, -.02], n: 8, bucket: 'kraft' }));
@@ -292,25 +292,31 @@ export function noticeBoard() {
   /* 눈 덮인 작은 지붕 */
   k.sheet([[-1.8, 0], [1.8, 0], [1.5, .4], [-1.5, .4]], PAPER.red, { t: .55, p: [0, 3.1, .04], bucket: 'crayon' });
   k.ball(1, SNOW, { p: [0, 3.5, .04], s: [1.62, .15, .32], bucket: 'snow' });
-  /* 머리띠 · 쪽지 · 지도 */
+  /* 머리띠 · 쪽지 · 폴라로이드 사진 */
   k.sheet(rect(1.8, .48), PAPER.red, { t: .04, p: [0, 2.6, .15], r: [0, 0, -.02] });
   k.sheet(rect(1.78, .8), SNOW, { t: .03, p: [-.43, 1.6, .14], r: [0, 0, .03] });
-  k.sheet(rect(.88, .8), PAPER.yellow, { t: .03, p: [.92, 1.56, .14], r: [0, 0, -.06] });
-  k.stick([.56, 1.74, .17], [1.3, 2.2, .17], .03, SNOW).stick([.58, 2.12, .17], [1.26, 1.7, .17], .03, SNOW).stick([.7, 1.62, .17], [.74, 2.3, .17], .022, PAPER.sky);
-  k.ball(.11, PAPER.red, { p: [1, 2.08, .21], s: [1, 1, .5], n: 10, m: 8 }).sheet([[-.08, 0], [.08, 0], [0, -.16]], PAPER.red, { t: .05, p: [1, 2.06, .2] });
-  k.ball(.045, SNOW, { p: [1, 2.09, .26], n: 6, m: 5 });
+  k.sheet(rect(.74, .86), '#FFFFFF', { t: .03, p: [.92, 1.5, .15], r: [0, 0, -.06] });
+  k.ball(.1, PAPER.red, { p: [.98, 2.3, .22], s: [1, 1, .5], n: 10, m: 8 }).ball(.04, SNOW, { p: [.98, 2.31, .27], n: 6, m: 5 });
   k.sheet(rect(2.4, .42), LEAF, { t: .03, p: [0, 1.12, .14], r: [0, 0, -.015] });
-  [[-1.22, 2.36, PAPER.blue], [.36, 2.37, PAPER.pink], [.92, 2.31, PAPER.blue], [-1.1, 1.5, PAPER.yellow], [1.1, 1.48, PAPER.red]].forEach(([x, y, c]) => k.ball(.065, c, { p: [x, y, .19], n: 8, m: 6 }));
+  [[-1.22, 2.36, PAPER.blue], [.36, 2.37, PAPER.pink], [-1.1, 1.5, PAPER.yellow], [1.1, 1.36, PAPER.red]].forEach(([x, y, c]) => k.ball(.065, c, { p: [x, y, .19], n: 8, m: 6 }));
   tape(k, .5, PAPER.pink, { p: [-1.32, 2.88, .15], r: [0, 0, .6] });
   tape(k, .5, PAPER.yellow, { p: [1.3, 1.08, .15], r: [0, 0, .7] });
   /* 물에 꽂힌 말뚝 아래로 동그랗게 이는 물결 */
   [-1.32, 1.32].forEach((x) => k.ring(.28, .04, SNOW, { p: [x, -1.24, -.02], r: [HALF, 0, 0], n: 16 }));
   const g = k.build();
   const font = { font: 'Gaegu', weight: 700 };
-  [['약속 장소', 1.5, 2.84, 0, { w: 384, h: 110, size: 80, color: SNOW }],
-    ['무교동유정낙지', 1.66, 2.15, -.43, { w: 512, h: 110, size: 74, color: INK }],
-    ['본점 · 연포탕', 1.3, 1.84, -.43, { w: 448, h: 110, size: 70, color: '#B33429' }],
-    ['찾아가는 길 →', 1.7, 1.33, 0, { w: 448, h: 110, size: 70, color: '#2C6B3A' }]
+  [['결과 보고', 1.5, 2.84, 0, { w: 384, h: 110, size: 80, color: SNOW }],
+    ['12.16 생신모임', 1.6, 2.15, -.43, { w: 512, h: 110, size: 72, color: INK }],
+    ['대성공! 냠냠', 1.3, 1.84, -.43, { w: 448, h: 110, size: 70, color: '#B33429' }],
+    ['그날의 앨범 보기 →', 1.9, 1.33, 0, { w: 576, h: 110, size: 70, color: '#2C6B3A' }]
   ].forEach(([text, w, y, x, o]) => { const t = textPlane(text, w, { ...o, ...font }); t.position.set(x, y, .19); g.add(t); });
+  /* 폴라로이드 안 사진(연포탕)과 밑에 적은 한마디. 사진이 늦게 와도 하얀 종이가 먼저 보여요 */
+  const tex = new THREE.TextureLoader().load('album/thumbs/02.jpg');
+  tex.colorSpace = THREE.SRGBColorSpace; tex.repeat.set(1, .62); tex.offset.set(0, .24);
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(.62, .52), new THREE.MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2 }));
+  const snap = new THREE.Group(); snap.position.set(.92, 1.5, .2); snap.rotation.z = -.06; g.add(snap);
+  photo.position.set(0, .54, 0); photo.receiveShadow = true; snap.add(photo);
+  const memo = textPlane('연포탕 최고!', .62, { w: 384, h: 96, size: 62, color: INK, ...font }); memo.position.set(0, .14, 0); snap.add(memo);
+  g.traverse((o) => { o.frustumCulled = false; });
   return g;
 }

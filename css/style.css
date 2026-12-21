@@ -275,3 +275,47 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .wish-help { margin: 8px 0 0; font: 400 18px "Single Day"; color: rgba(255,253,246,.86); }
 .wish-close { position: absolute; top: calc(var(--safe-t) + 8px); right: calc(var(--safe-r) + 4px); width: 50px; height: 50px; border: 0; border-radius: 50%; cursor: pointer; background: var(--red); color: #fff; font: 400 34px/1 sans-serif; box-shadow: 0 4px 0 #B33429; }
 .wish-open .prompt, .wish-open .dock, .wish-open .act-btn, .wish-open .tip { visibility: hidden; }
+
+/* ---------- 결과 보고 게시판 ---------- */
+.report-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.stamp { flex: none; width: 96px; height: 96px; display: grid; place-items: center; border: 4px double var(--red); border-radius: 50%; color: var(--red); font: 400 27px/1 "Single Day"; transform: rotate(-14deg); opacity: .88; margin-right: 6px; }
+.reviews { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0 4px; }
+.review { background: #FFF5D9; border-radius: 14px; padding: 9px 12px 10px; box-shadow: 0 3px 0 #EAD3A8; transform: rotate(var(--r)); }
+.review b { display: block; font: 400 25px/1.1 "Single Day"; color: var(--red); }
+.review .stars { color: #F2B51C; font-size: 17px; letter-spacing: 1px; }
+.review p { margin: 3px 0 0; font-size: 16px; line-height: 1.35; word-break: keep-all; }
+.album-title { font: 400 23px "Single Day"; margin: 16px 0 8px; padding-top: 10px; border-top: 2px dashed #E6D2B5; }
+.album-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 9px; }
+.album-tile { position: relative; padding: 4px 4px 12px; border: 0; border-radius: 3px; cursor: pointer; background: #fff; box-shadow: 0 2px 0 #E2CFAE, 0 4px 8px rgba(60,40,20,.16); transform: rotate(var(--r)); transition: transform .15s; }
+.album-tile:hover, .album-tile:focus-visible { transform: rotate(0deg) scale(1.06); z-index: 1; outline: none; }
+.album-tile:focus-visible { box-shadow: 0 0 0 3px var(--yellow); }
+.album-tile img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 2px; background: #EFE6D6; }
+.album-tile .play { position: absolute; left: 50%; top: calc(50% - 4px); width: 38px; height: 38px; margin: -19px 0 0 -19px; display: grid; place-items: center; padding-left: 3px; border-radius: 50%; background: rgba(232,72,60,.92); color: #fff; font-size: 16px; box-shadow: 0 2px 0 #B33429; }
+@media (max-width: 480px) {
+  .album-grid { grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .report-head { position: relative; display: block; }
+  .stamp { position: absolute; right: -2px; bottom: -14px; width: 70px; height: 70px; font-size: 20px; opacity: .55; pointer-events: none; }
+  .report-head .info-row b { min-width: 56px; }
+  .review b { font-size: 22px; }
+  .review p { font-size: 15px; }
+}
+
+/* ---------- 앨범 크게 보기 ---------- */
+.album-view { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--safe-t) + 46px) 12px calc(var(--safe-b) + 6px); background: rgba(22,18,44,.86); animation: wish-in .25s ease-out; overflow: hidden; user-select: none; -webkit-user-select: none; }
+.album-stage { position: relative; flex: 1; width: 100%; min-height: 0; display: grid; place-items: center; touch-action: pan-y; }
+.album-photo { grid-area: 1 / 1; margin: 0; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 10px 10px 0; background: var(--paper); border-radius: 4px; box-shadow: 0 6px 0 #D9C4A0, 0 18px 30px rgba(0,0,0,.4); transform: rotate(var(--r)); transition: transform .32s cubic-bezier(.2,1.2,.4,1), opacity .3s; }
+.album-photo img, .album-photo video { display: block; max-width: min(88vw, 960px); max-height: calc(var(--vv-h, 100vh) - var(--safe-t) - var(--safe-b) - 200px); width: auto; height: auto; border-radius: 2px; background: #222; }
+.album-photo figcaption { padding: 8px 8px 11px; font: 400 clamp(20px, 4.6vw, 26px)/1.2 "Single Day"; color: var(--cocoa); text-align: center; word-break: keep-all; }
+.album-photo.in-right { animation: album-in-right .32s ease-out; }
+.album-photo.in-left { animation: album-in-left .32s ease-out; }
+.album-photo.out-left { transform: translateX(-60vw) rotate(-8deg); opacity: 0; pointer-events: none; }
+.album-photo.out-right { transform: translateX(60vw) rotate(8deg); opacity: 0; pointer-events: none; }
+@keyframes album-in-right { from { transform: translateX(50vw) rotate(6deg); opacity: 0; } }
+@keyframes album-in-left { from { transform: translateX(-50vw) rotate(-6deg); opacity: 0; } }
+.album-nav { display: flex; align-items: center; gap: 18px; margin-top: 16px; }
+.album-nav button { width: 52px; height: 52px; border: 0; border-radius: 50%; cursor: pointer; background: var(--paper); font: 400 32px/1 "Single Day"; color: var(--cocoa); box-shadow: 0 4px 0 var(--kraft-deep), 0 8px 14px rgba(15,12,40,.3); }
+.album-nav button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--kraft-deep); }
+.album-nav span { min-width: 84px; text-align: center; font: 400 24px "Single Day"; color: var(--paper); }
+.album-help { margin: 6px 0 0; font: 400 17px "Single Day"; color: rgba(255,253,246,.8); }
+.album-close { position: absolute; top: calc(var(--safe-t) + 4px); right: calc(var(--safe-r) + 2px); width: 48px; height: 48px; border: 0; border-radius: 50%; cursor: pointer; background: var(--red); color: #fff; font: 400 32px/1 sans-serif; box-shadow: 0 4px 0 #B33429; z-index: 2; }
+@media (max-height: 560px) { .album-help { display: none; } .album-nav { margin-top: 8px; } }

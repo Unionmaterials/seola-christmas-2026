@@ -1,5 +1,5 @@
 /* 말풍선, 편지 창(방명록·메뉴·일정), 방명록 저장 */
-import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, VILLAGERS, PLACE_INFO } from './config.js';
+import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, VILLAGERS, PLACE_INFO, REPORT } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -196,11 +196,10 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
       form.innerHTML = `
         <div class="field"><label for="gbName">이름</label>
           <input type="text" id="gbName" name="name" maxlength="${LIMITS.name}" autocomplete="nickname" placeholder="예: 산타클로스"></div>
-        <div class="field"><span class="lbl">파티에 오시나요?</span>
-          <div class="pills" role="radiogroup" aria-label="참석 여부">
-            <input type="radio" name="attend" id="at-yes" value="yes"><label for="at-yes">참석해요</label>
-            <input type="radio" name="attend" id="at-no" value="no"><label for="at-no">못 가요</label>
-            <input type="radio" name="attend" id="at-maybe" value="maybe"><label for="at-maybe">아직 몰라요</label>
+        <div class="field"><span class="lbl">16일 모임에 함께했나요?</span>
+          <div class="pills" role="radiogroup" aria-label="모임 참석">
+            <input type="radio" name="attend" id="at-yes" value="yes"><label for="at-yes">${ATTEND.yes}</label>
+            <input type="radio" name="attend" id="at-no" value="no"><label for="at-no">${ATTEND.no}</label>
           </div></div>
         <div class="field"><label for="gbMsg">축하 메시지</label>
           <textarea id="gbMsg" name="message" maxlength="${LIMITS.message}" placeholder="설아야 생일 축하해!"></textarea>
@@ -241,7 +240,7 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
         const attend = (form.querySelector('input[name=attend]:checked') || {}).value;
         if (form.website.value) return;
         if (!name) { err.textContent = '이름을 적어주세요.'; form.name.focus(); return; }
-        if (!ATTEND[attend]) { err.textContent = '참석 여부를 골라주세요.'; return; }
+        if (!ATTEND[attend]) { err.textContent = '함께했는지 하나 골라주세요.'; return; }
         if (!message) { err.textContent = '축하 메시지를 한 줄이라도 남겨주세요.'; msg.focus(); return; }
         if (Date.now() - lastSentAt < SEND_COOLDOWN_MS) { err.textContent = '편지가 방금 들어갔어요. 잠깐 뒤에 다시 보내주세요.'; return; }
         const submitBtn = form.querySelector('button[type=submit]');
@@ -273,65 +272,128 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
         <div class="dish" style="--r:-1.5deg"><svg viewBox="0 0 100 70" aria-hidden="true"><path d="M8 26 H92 Q90 64 50 66 Q10 64 8 26Z" fill="#3D4A7A"/><ellipse cx="50" cy="26" rx="42" ry="9" fill="#F6C38A"/><path d="M30 24 q10 -12 20 0 q10 -12 20 0" stroke="#F08A7A" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M36 14 q-4 -6 0 -12 M64 14 q-4 -6 0 -12" stroke="#BFD3EE" stroke-width="3" fill="none"/></svg>
           <strong>연포탕</strong><span>낙지 쏙~ 시원한 맑은 탕</span></div>`;
       const actions = el('div', { class: 'actions' });
-      actions.append(mapLink('찾아가는 길 (네이버 지도)'));
-      root.append(grid, el('p', { text: `모임 날 ${PLACE_INFO.name}에서 진짜 연포탕을 먹어요!` }), actions);
+      actions.append(mapLink('가게 위치 (네이버 지도)'));
+      root.append(grid, el('p', { text: `16일에 ${PLACE_INFO.name}에서 진짜 연포탕을 먹었어요. 국물까지 싹싹, 정말 맛있었어요!` }), actions);
     });
   }
 
-  /* 선착장 옆 게시판: 약속 장소를 한눈에 */
-  function showPlace() {
+  /* 선착장 옆 게시판: 16일 모임 결과 보고 + 그날의 앨범 */
+  const album = createAlbumViewer(REPORT.album);
+  function showReport() {
     openModal((root) => {
-      root.append(el('h2', { id: 'modalTitle', text: '약속 장소 게시판' }), el('p', { class: 'sub', text: '여기서 만나요!' }), el('div', { class: 'dday', text: ddayLabel() }));
-      [['장소', PLACE_INFO.name], ['주소', PLACE_INFO.address], ['날짜', EVENT.dateLabel], ['시간', EVENT.timeLabel], ['메뉴', EVENT.menu]].forEach(([k, v]) => {
-        const row = el('div', { class: 'info-row' });
-        row.append(el('b', { text: k }), el('span', { text: v }));
-        root.append(row);
+      root.append(el('h2', { id: 'modalTitle', text: REPORT.title }), el('p', { class: 'sub', text: REPORT.sub }));
+      const head = el('div', { class: 'report-head' }), rows = el('div');
+      REPORT.rows.forEach(([k, v]) => { const row = el('div', { class: 'info-row' }); row.append(el('b', { text: k }), el('span', { text: v })); rows.append(row); });
+      head.append(rows, el('div', { class: 'stamp', 'aria-hidden': 'true', text: '대성공' }));
+      const reviews = el('div', { class: 'reviews' });
+      REPORT.reviews.forEach(([title, text], i) => {
+        const card = el('div', { class: 'review', style: `--r:${i ? 1.3 : -1.6}deg` });
+        card.append(el('b', { text: title }), el('span', { class: 'stars', 'aria-label': '별 다섯 개', text: '★★★★★' }), el('p', { text }));
+        reviews.append(card);
       });
-      const actions = el('div', { class: 'actions' });
-      const copy = el('button', { class: 'btn', type: 'button', text: '주소 복사' });
-      copy.addEventListener('click', async () => {
-        try { await navigator.clipboard.writeText(PLACE_INFO.address); copy.textContent = '복사했어요!'; }
-        catch { copy.textContent = PLACE_INFO.address; }
+      const photos = REPORT.album.filter(([f]) => !/\.mp4$/.test(f)).length, videos = REPORT.album.length - photos;
+      const grid = el('div', { class: 'album-grid' });
+      REPORT.album.forEach(([file, caption, thumb], k) => {
+        const video = /\.mp4$/.test(file);
+        const tile = el('button', { type: 'button', class: video ? 'album-tile video' : 'album-tile', 'aria-label': `${caption}${video ? ' (영상)' : ''} 크게 보기`, style: `--r:${((k * 37) % 7 - 3) * .7}deg` });
+        tile.append(el('img', { src: `album/thumbs/${thumb || file}`, alt: '', loading: 'lazy', decoding: 'async' }));
+        if (video) tile.append(el('span', { class: 'play', 'aria-hidden': 'true', text: '▶' }));
+        tile.addEventListener('click', () => album.open(k));
+        grid.append(tile);
       });
-      actions.append(mapLink('찾아가는 길 (네이버 지도)'), copy);
-      root.append(actions);
+      const actions = el('div', { class: 'actions' }), all = el('button', { class: 'btn', type: 'button', text: '앨범 처음부터 보기' });
+      all.addEventListener('click', () => album.open(0));
+      actions.append(all, mapLink('가게 위치 (네이버 지도)'));
+      root.append(head, reviews, el('h3', { class: 'album-title', text: `그날의 앨범 · 사진 ${photos}장${videos ? ` · 영상 ${videos}개` : ''}` }), grid, actions);
     });
   }
 
-  function downloadIcs() {
-    const fmt = (iso) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const ics = [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//seola-party//invite//KO', 'BEGIN:VEVENT',
-      'UID:seola-31-xmas-2026@invite', `DTSTAMP:${fmt(new Date().toISOString())}`,
-      `DTSTART:${fmt(EVENT.startUtc)}`, `DTEND:${fmt(EVENT.endUtc)}`,
-      `SUMMARY:${EVENT.title}`, `LOCATION:${PLACE_INFO.name} (${PLACE_INFO.address})`,
-      `DESCRIPTION:메뉴: ${EVENT.menu}\\n찾아가는 길: ${PLACE_INFO.mapUrl}`,
-      'END:VEVENT', 'END:VCALENDAR'
-    ].join('\r\n');
-    const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
-    const a = el('a', { href: url, download: 'seola-31-christmas.ics' });
-    document.body.append(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
+  /* 표지판: 지난 모임 한눈에 보기 */
   function showInfo() {
     openModal((root) => {
-      root.append(el('h2', { id: 'modalTitle', text: '마을 잔치 안내' }), el('p', { class: 'sub', text: '표지판을 따라오세요!' }), el('div', { class: 'dday', text: ddayLabel() }));
-      [['날짜', EVENT.dateLabel], ['시간', EVENT.timeLabel], ['장소', PLACE_INFO.name], ['주인공', '염설아 (31번째 생일 · 12월 23일)'], ['메뉴', EVENT.menu]].forEach(([k, v]) => {
+      root.append(el('h2', { id: 'modalTitle', text: '생신모임, 잘 마쳤어요!' }), el('p', { class: 'sub', text: '와 주고 축하해 준 모두 고마워요' }), el('div', { class: 'dday', text: ddayLabel() }));
+      [['날짜', EVENT.dateLabel], ['장소', PLACE_INFO.name], ['주인공', '염설아 (31번째 생일 · 12월 23일)'], ['먹은 것', '연포탕 · 낙지볶음'], ['한줄평', '재미있었다! 맛있었다!']].forEach(([k, v]) => {
         const row = el('div', { class: 'info-row' });
         row.append(el('b', { text: k }), el('span', { text: v }));
         root.append(row);
       });
-      const actions = el('div', { class: 'actions' });
-      const cal = el('button', { class: 'btn', type: 'button', text: '내 캘린더에 추가' });
-      cal.addEventListener('click', downloadIcs);
-      actions.append(cal, mapLink('찾아가는 길 (네이버 지도)'));
+      const actions = el('div', { class: 'actions' }), go = el('button', { class: 'btn', type: 'button', text: '결과 보고 · 앨범 보기' });
+      go.addEventListener('click', showReport);
+      actions.append(go, mapLink('가게 위치 (네이버 지도)'));
       root.append(actions);
     });
   }
-  return { get open() { return !modal.hidden; }, mail: showGuestbook, menu: showMenu, info: showInfo, place: showPlace, close: closeModal };
+  return { get open() { return !modal.hidden; }, get viewing() { return album.shown; }, mail: showGuestbook, menu: showMenu, info: showInfo, report: showReport, album: (k = 0) => album.open(k), close: closeModal };
+}
+
+/* ---------- 앨범 크게 보기: 사진·영상을 한 장씩, 옆으로 밀거나 버튼으로 넘겨요 ---------- */
+function createAlbumViewer(items) {
+  const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
+  const root = make('div', 'album-view'), stage = make('div', 'album-stage'), nav = make('div', 'album-nav');
+  const prev = make('button', '', '‹'), next = make('button', '', '›'), count = make('span'), close = make('button', 'album-close', '×'), help = make('p', 'album-help', '옆으로 밀거나 ‹ › 버튼으로 넘겨요');
+  root.hidden = true; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', '그날의 앨범');
+  [prev, next, close].forEach((b) => { b.type = 'button'; });
+  prev.setAttribute('aria-label', '이전'); next.setAttribute('aria-label', '다음'); close.setAttribute('aria-label', '앨범 닫기'); count.setAttribute('aria-live', 'polite');
+  nav.append(prev, count, next); root.append(close, stage, nav, help);
+  document.body.append(root);
+  let at = 0, frame = null, back = null, drag = null;
+  const src = (k) => `album/${items[k][0]}`;
+  const isVideo = (k) => /\.mp4$/.test(items[k][0]);
+  function preload(k) { if (k >= 0 && k < items.length && !isVideo(k)) { const i = new Image(); i.src = src(k); } }
+  function show(k, dir = 0) {
+    at = (k + items.length) % items.length;
+    const old = frame;
+    if (old) { old.querySelectorAll('video').forEach((v) => v.pause()); old.classList.add(dir < 0 ? 'out-right' : 'out-left'); setTimeout(() => old.remove(), 320); }
+    frame = make('figure', 'album-photo' + (dir ? (dir < 0 ? ' in-left' : ' in-right') : ''));
+    frame.style.setProperty('--r', `${((at * 37) % 7 - 3) * .5}deg`);
+    let media;
+    if (isVideo(at)) {
+      media = make('video'); media.src = src(at); media.controls = true; media.playsInline = true; media.preload = 'metadata';
+      if (items[at][2]) media.poster = `album/thumbs/${items[at][2]}`;
+    } else { media = make('img'); media.src = src(at); media.alt = items[at][1]; media.draggable = false; }
+    frame.append(media, make('figcaption', '', items[at][1]));
+    stage.append(frame);
+    count.textContent = `${at + 1} / ${items.length}`;
+    preload(at + 1); preload(at - 1);
+  }
+  const flip = (d) => show(at + d, d);
+  prev.addEventListener('click', () => flip(-1));
+  next.addEventListener('click', () => flip(1));
+  close.addEventListener('click', () => hide());
+  /* 바깥 빈 곳을 '눌렀다 뗀' 경우에만 닫아요. 밀어서 넘긴 뒤에 따라오는 클릭은 무시해요 */
+  let downOnBack = false;
+  root.addEventListener('pointerdown', (e) => { downOnBack = e.target === root || e.target === stage; });
+  root.addEventListener('click', (e) => { if (downOnBack && !drag && (e.target === root || e.target === stage)) hide(); downOnBack = false; });
+  /* 손가락으로 옆으로 밀기 (영상 조작 막대 위는 빼고) */
+  stage.addEventListener('pointerdown', (e) => { if (e.target.closest('video') && e.offsetY > e.target.clientHeight - 60) return; drag = { x: e.clientX, y: e.clientY }; });
+  stage.addEventListener('pointerup', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) { downOnBack = false; flip(dx < 0 ? 1 : -1); }
+  });
+  stage.addEventListener('pointercancel', () => { drag = null; });
+  /* 편지 창보다 먼저 키를 받아요: Esc는 앨범만 닫고, Tab은 앨범 안에서만 돌아요 */
+  document.addEventListener('keydown', (e) => {
+    if (root.hidden) return;
+    if (e.key === 'Escape') hide();
+    else if (e.key === 'ArrowLeft') flip(-1);
+    else if (e.key === 'ArrowRight') flip(1);
+    else if (e.key === 'Tab') {
+      const list = [close, ...stage.querySelectorAll('video'), prev, next], i = list.indexOf(document.activeElement);
+      list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length].focus();
+    } else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  function hide() {
+    if (root.hidden) return;
+    stage.querySelectorAll('video').forEach((v) => v.pause());
+    root.hidden = true; stage.replaceChildren(); frame = null;
+    if (back) back.focus({ preventScroll: true });
+  }
+  return {
+    get shown() { return !root.hidden; },
+    open(k = 0) { back = document.activeElement; root.hidden = false; stage.replaceChildren(); frame = null; show(k); next.focus({ preventScroll: true }); }
+  };
 }
 
 /* ---------- 소원카드 넘겨 보기: 화면에 카드 한 장을 띄우고 옆으로 밀어서 넘겨요 ---------- */

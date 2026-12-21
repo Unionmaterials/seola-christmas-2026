@@ -272,7 +272,7 @@ function signpost(dday) {
   groundSnow(k, .8, .65);
   k.cyl(.1, .12, 3.1, PAPER.bark, { p: [0, 1.55, 0], n: 8, bucket: 'kraft' });
   k.ball(.24, SNOW, { p: [0, 3.1, 0], s: [1, .5, 1], bucket: 'snow' });
-  const boards = [[2.45, 1, PAPER.yellow, '12.16 WED', '#3B2A1E'], [1.72, -1, PAPER.pink, 'PM 6:30', '#3B2A1E'], [.99, 1, '#9BDB8A', dday, '#B33429']];
+  const boards = [[2.45, 1, PAPER.yellow, '12.16 WED', '#3B2A1E'], [1.72, -1, PAPER.pink, '대성공!', '#3B2A1E'], [.99, 1, '#9BDB8A', dday, '#B33429']];
   const texts = boards.map(([y, dir, color, text, ink], i) => {
     const r = [0, (i - 1) * -.06, 0];
     const pts = [[-1.1, 0], [.9, 0], [1.28, .29], [.9, .58], [-1.1, .58]].map(([x, yy]) => [x * dir, yy]);

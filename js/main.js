@@ -26,7 +26,7 @@ const BEFORE_BDAY = !BDAY && kstToday < BIRTHDAY.date;
 
 /* 종이 위 글자는 글꼴이 준비된 다음에 그려야 해요 */
 async function fontsReady() {
-  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789 설아야 생일 축하해!'], ['400 60px Jua', '31 극비']];
+  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789 설아야 생일 축하해! 결과 보고 생신모임 대성공 냠냠 그날의 앨범 보기 → 연포탕 최고'], ['400 60px Jua', '31 극비']];
   await Promise.race([Promise.all(jobs.map(([f, t]) => document.fonts.load(f, t).catch(() => null))), wait(4000)]);
 }
 
@@ -161,9 +161,14 @@ async function start() {
       } else lines = [...L.hint, hint()];
       met[id] = true;
       if (id === 'seola' || isSeola()) told = true;
-      /* 이야기 끝에 놀자고 해요 */
-      const p = await talk.say(id, [...lines, G.ask], [['play', G.go], ['', '다음에']]);
-      if (p === 'play') { if (id === 'puppy') chase = true; else if (await (id === 'seola' ? playRps : playCham)(npc, face)) await gameWon(id); else await gameLost(id); }
+      /* 이야기 끝에, 할 줄 아는 게임 중 하나를 골라 놀자고 해요. '다른 게임!'을 누르면 다른 걸로 바꿔요 */
+      const choices = (g) => [['play', G[g].go], ['other', '다른 게임!'], ['', '다음에']];
+      let game = pickGame(id), p = await talk.say(id, [...lines, G[game].ask], choices(game));
+      while (p === 'other') { game = pickGame(id); npc.hop(.45); p = await talk.say(id, [G[game].ask], choices(game)); }
+      if (p === 'play') {
+        if (game === 'tag') chase = true;
+        else if (await PLAY[game](npc, face)) await gameWon(id, game); else await gameLost(id, game);
+      }
       npc.lookX = 0; player.lookX = 0;
     });
     if (chase) startTag(npc);
@@ -180,15 +185,27 @@ async function start() {
     });
   }
   /* ---------- 친구들과 미니게임 ---------- */
-  async function gameWon(id) {
+  /* 친구마다 할 줄 아는 게임 중 하나를 골라요. 방금 한 게임은 웬만하면 빼요 */
+  const lastGame = {};
+  let forceGame = null;                /* 확인용(localhost): window.village.forceGame('cups') */
+  function pickGame(id) {
+    const all = Object.keys(GAMES[id]);
+    if (forceGame && all.includes(forceGame)) return (lastGame[id] = forceGame);
+    const keys = all.length > 1 ? all.filter((k) => k !== lastGame[id]) : all;
+    return (lastGame[id] = keys[Math.floor(Math.random() * keys.length)]);
+  }
+  async function gameWon(id, game) {
     audio.fanfare(); player.hop(1.1, true);
     bits.burst([pos.x, 2, pos.z], 80, CONFETTI, { speed: 5, up: 3, life: 2 });
-    await wait(500); await talk.say(id, GAMES[id].win);
+    await wait(500); await talk.say(id, GAMES[id][game].win);
   }
-  async function gameLost(id) {
+  async function gameLost(id, game) {
     const n = npcs[id]; if (n) { n.hop(1.1, true); bits.burst([n.root.position.x, 2, n.root.position.z], 30, CONFETTI, { speed: 3, life: 1.4 }); }
-    audio.pop(); await wait(400); await talk.say(id, GAMES[id].lose);
+    audio.pop(); await wait(400); await talk.say(id, GAMES[id][game].lose);
   }
+  const point = () => bits.burst([pos.x, 2.2, pos.z], 16, [PAPER.yellow, '#FFFDF6'], { speed: 2.5, life: 1 });
+  const voice = (npc, s) => (npc.id === 'bird' ? '...' + s : s);       /* 주노니는 말끝을 흐려요 */
+  const josa = (w, a, b) => ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? a : b);   /* 받침 있으면 a(을/이/은), 없으면 b */
   /* 설아: 가위바위보, 두 판 먼저 */
   async function playRps(npc, face) {
     const HAND = { s: '✌️ 가위', r: '✊ 바위', p: '🖐️ 보' }, BEATS = { r: 's', s: 'p', p: 'r' };
@@ -225,6 +242,57 @@ async function start() {
     }
     return me > you;
   }
+  /* 홀짝: 손에 쥔 구슬 개수가 홀일까 짝일까, 두 번 먼저 맞히면 이겨요 */
+  async function playOddEven(npc, face) {
+    const thing = GAMES[npc.id].oddeven.thing;
+    let me = 0, you = 0;
+    while (me < 2 && you < 2) {
+      face(); npc.hop(.4);
+      const pick = await talk.say(npc.id, [voice(npc, `${me + you ? `(${me} : ${you}) ` : ''}${thing}${josa(thing, '을', '를')} 몇 개 쥐었게? 홀? 짝?`)], [['odd', '홀!'], ['even', '짝!']]);
+      const n = 1 + Math.floor(Math.random() * 9), odd = n % 2 === 1;
+      npc.hop(.55); player.hop(.55); audio.pop();
+      let said;
+      if ((pick === 'odd') === odd) { me++; said = `짜잔, ${n}개! ${odd ? '홀' : '짝'}이야. 맞혔다!`; point(); }
+      else { you++; said = `짜잔, ${n}개! ${odd ? '홀' : '짝'}이었어~`; npc.hop(.8, true); }
+      await talk.say(npc.id, [voice(npc, said)]);
+    }
+    return me > you;
+  }
+  /* 컵 찾기: 컵 세 개 중 하나에 숨긴 걸 두 번 안에 찾으면 이겨요 (두 번째엔 고른 컵을 빼요) */
+  async function playCups(npc, face) {
+    const thing = GAMES[npc.id].cups.thing, SIDE = ['왼쪽', '가운데', '오른쪽'];
+    face(); npc.hop(.5);
+    await talk.say(npc.id, [voice(npc, `${thing}${josa(thing, '을', '를')} 컵 하나에 쏙 넣고...`)]);
+    for (let i = 0; i < 4; i++) setTimeout(() => { npc.hop(.35); npc.lookX = i % 2 ? .6 : -.6; audio.paper(); }, i * 240);
+    await talk.say(npc.id, [voice(npc, '슥슥 슥슥~ 섞었다!')]);
+    const at = Math.floor(Math.random() * 3);
+    let left = [0, 1, 2];
+    for (let t = 0; t < 2; t++) {
+      face();
+      const pick = Number(await talk.say(npc.id, [voice(npc, t ? '한 번 더! 이번엔 어느 컵일까?' : '자, 어느 컵에 있을까?')], left.map((k) => [String(k), `${SIDE[k]} 컵`])));
+      npc.hop(.55); audio.pop();
+      if (pick === at) { point(); await talk.say(npc.id, [voice(npc, `딩동댕! ${SIDE[at]} 컵에 ${thing}${josa(thing, '이', '가')} 있었어!`)]); return true; }
+      left = left.filter((k) => k !== pick);
+      await talk.say(npc.id, [voice(npc, t ? `땡! ${thing}${josa(thing, '은', '는')} ${SIDE[at]} 컵에 있었어~` : '땡! 거긴 비었어.')]);
+    }
+    return false;
+  }
+  /* 하이로우: 다음 숫자 카드가 클지 작을지, 세 번 맞히면 이기고 두 번 틀리면 져요 */
+  async function playHilo(npc, face) {
+    const draw = (not) => { let n; do n = 1 + Math.floor(Math.random() * 9); while (n === not); return n; };
+    let card = draw(), right = 0, wrong = 0;
+    while (right < 3 && wrong < 2) {
+      face();
+      const pick = await talk.say(npc.id, [voice(npc, `${right + wrong ? `(맞힘 ${right} · 틀림 ${wrong}) ` : ''}지금 카드는 ${card}! 다음 카드는?`)], [['hi', '⬆ 더 크다'], ['lo', '⬇ 더 작다']]);
+      const next = draw(card), ok = (pick === 'hi') === (next > card);
+      npc.hop(.55); audio.pop();
+      if (ok) { right++; point(); } else { wrong++; npc.hop(.8, true); }
+      await talk.say(npc.id, [voice(npc, `짜잔, ${next}! ${ok ? '맞혔다!' : next > card ? '더 컸어!' : '더 작았어!'}`)]);
+      card = next;
+    }
+    return right >= 3;
+  }
+  const PLAY = { rps: playRps, cham: playCham, oddeven: playOddEven, cups: playCups, hilo: playHilo };
   /* 긔미연희: 술래잡기. 20초 안에 붙잡으면 이겨요 */
   const TAG_SEC = 20;
   let tag = null;
@@ -362,7 +430,7 @@ async function start() {
     release();
     const mid = { x: (pos.x + n.root.position.x) / 2, z: (pos.z + n.root.position.z) / 2 };
     n.lookX = clamp((pos.x - n.root.position.x) * .3, -.5, .5);
-    scene_(mid, () => (won ? gameWon(n.id) : gameLost(n.id))).then(() => { n.lookX = 0; });
+    scene_(mid, () => (won ? gameWon(n.id, 'tag') : gameLost(n.id, 'tag'))).then(() => { n.lookX = 0; });
   }
   /* 소원카드 넘겨 보기. 편지는 최신순이고, 트리 카드는 먼저 온 편지부터 달려 있어요 */
   const treeCard = (k) => { const n = letters.length, kids = world.cards.children; return kids.length ? kids[(n - 1 - k) % kids.length] : null; };
@@ -480,8 +548,8 @@ async function start() {
 
   const spots = [
     { ...PLACE.mail, h: 2.9, r: 2.1, label: '편지 쓰기', run: () => modals.mail() },
-    { ...PLACE.sign, h: 3.7, r: 2.1, label: '일정 보기', run: () => modals.info() },
-    { ...PLACE.board, h: 3.6, r: 3, label: '약속 장소 보기', run: () => modals.place() },
+    { ...PLACE.sign, h: 3.7, r: 2.1, label: '모임 기록 보기', run: () => modals.info() },
+    { ...PLACE.board, h: 3.6, r: 3, label: '결과 보고 · 앨범', run: () => modals.report() },
     { ...PLACE.fire, h: 3.5, r: 2.7, label: '솥 들여다보기', run: () => modals.menu() },
     { ...PLACE.stall, h: 4, r: 2.8, label: '붕어빵 사기', run: stallAction },
     { ...PLACE.igloo, h: 2.6, r: 2.9, label: '이글루 엿듣기', run: iglooAction },
@@ -931,7 +999,7 @@ async function start() {
       return;
     }
     tip(touchDevice ? '화면을 밀어서 걷고, 궁금한 걸 톡 눌러 보세요!' : '방향키나 마우스로 걷고, 스페이스로 말을 걸어 보세요!', 6500);
-    setTimeout(() => { if (mode === 'play' && !busy) tip('선착장 옆 게시판에 약속 장소가 붙어 있어요!', 5500); }, 7000);
+    setTimeout(() => { if (mode === 'play' && !busy) tip('선착장 옆 게시판에 16일 모임 사진이 붙어 있어요!', 5500); }, 7000);
     if (BEFORE_BDAY) setTimeout(() => { if (mode === 'play' && !busy) tip(BDAY_HINT, 6000); }, 14000);
   };
   /* 생일 당일에는 별 찾기 없이 트리와 케이크가 처음부터 준비돼 있어요 */
@@ -971,7 +1039,7 @@ async function start() {
       $('openBtn').classList.add('hidden'); $('coverWrap').classList.add('leaving'); openCard();
     }, { once: true });
   }
-  if (['localhost', '127.0.0.1'].includes(location.hostname)) window.village = { get tag() { return tag; }, startTag: (id) => startTag(npcs[id]), pos, stars, world, camera, renderer, scene, spots, npcs, watchSky, plane, card, setCard, get state() { return { mode, found, lit, wished, busy, near: shownLabel, goal, pixelRatio, skyView, zoom, showLeft: showEnd - clock }; } };
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) window.village = { forceGame: (g) => { forceGame = g; }, get tag() { return tag; }, startTag: (id) => startTag(npcs[id]), pos, stars, world, camera, renderer, scene, spots, npcs, watchSky, plane, card, setCard, get state() { return { mode, found, lit, wished, busy, near: shownLabel, goal, pixelRatio, skyView, zoom, showLeft: showEnd - clock }; } };
   requestAnimationFrame((t) => { last = t; frame(t); });
 }
 
