@@ -312,7 +312,7 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
   function showInfo() {
     openModal((root) => {
       root.append(el('h2', { id: 'modalTitle', text: '생신모임, 잘 마쳤어요!' }), el('p', { class: 'sub', text: '와 주고 축하해 준 모두 고마워요' }), el('div', { class: 'dday', text: ddayLabel() }));
-      [['날짜', EVENT.dateLabel], ['장소', PLACE_INFO.name], ['주인공', '염설아 (31번째 생일 · 12월 23일)'], ['먹은 것', '연포탕 · 낙지볶음'], ['한줄평', '재미있었다! 맛있었다!']].forEach(([k, v]) => {
+      [['날짜', EVENT.dateLabel], ['장소', PLACE_INFO.name], ['주인공', '염설아 (31번째 생일 · 12월 23일)'], ['먹은 것', '연포탕 · 낙지초무침'], ['한줄평', '재미있었다! 맛있었다!']].forEach(([k, v]) => {
         const row = el('div', { class: 'info-row' });
         row.append(el('b', { text: k }), el('span', { text: v }));
         root.append(row);
