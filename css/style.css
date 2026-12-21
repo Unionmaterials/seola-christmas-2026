@@ -319,3 +319,18 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
 .album-help { margin: 6px 0 0; font: 400 17px "Single Day"; color: rgba(255,253,246,.8); }
 .album-close { position: absolute; top: calc(var(--safe-t) + 4px); right: calc(var(--safe-r) + 2px); width: 48px; height: 48px; border: 0; border-radius: 50%; cursor: pointer; background: var(--red); color: #fff; font: 400 32px/1 sans-serif; box-shadow: 0 4px 0 #B33429; z-index: 2; }
 @media (max-height: 560px) { .album-help { display: none; } .album-nav { margin-top: 8px; } }
+
+/* ---------- 지난 회동(1차 고토위) ---------- */
+.btn.dark { background: #2B2A30; box-shadow: 0 4px 0 #111014; }
+.btn.dark:active { box-shadow: 0 1px 0 #111014; }
+.past-meeting { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding: 12px 14px; border-radius: 12px; background: #EEE9DE; box-shadow: 0 3px 0 #D6CCB8; transform: rotate(-.4deg); }
+.past-meeting .folder { flex: none; width: 34px; height: 44px; border-radius: 3px 5px 5px 3px; background: #2B2A30; box-shadow: inset 4px 0 0 #1C1B20, inset 0 -12px 0 -9px #D8D3C6, inset 0 12px 0 -9px #D8D3C6; }
+.past-meeting div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.past-meeting b { font: 400 21px/1.2 "Single Day"; }
+.past-meeting div span { font-size: 15px; color: var(--cocoa-soft); }
+.past-meeting .btn { flex: none; font-size: 19px; padding: 4px 14px 6px; }
+.note-small { margin: 8px 0 0; font-size: 15px; color: var(--cocoa-soft); }
+@media (max-width: 480px) {
+  .past-meeting { flex-wrap: wrap; }
+  .past-meeting .btn { width: 100%; justify-content: center; }
+}

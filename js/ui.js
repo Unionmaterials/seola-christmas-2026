@@ -1,5 +1,5 @@
 /* 말풍선, 편지 창(방명록·메뉴·일정), 방명록 저장 */
-import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, VILLAGERS, PLACE_INFO, REPORT } from './config.js';
+import { EVENT, ATTEND, LIMITS, SUPABASE, CAST, VILLAGERS, PLACE_INFO, REPORT, FIRST_MEETING } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -139,16 +139,17 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
     setTimeout(() => { syncViewport(); e.target.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 320);
   });
   syncViewport();
-  /* 네이버 지도는 항상 새 창(새 탭)으로 열어요. 막히면 같은 창에서라도 열어요 */
-  function mapLink(text) {
-    const a = el('a', { class: 'btn green', href: PLACE_INFO.mapUrl, target: '_blank', rel: 'noopener noreferrer', text });
+  /* 바깥 링크(네이버 지도, 1차 고토위)는 항상 새 창(새 탭)으로 열어요. 막히면 같은 창에서라도 열어요 */
+  function outLink(text, url, cls = 'btn green') {
+    const a = el('a', { class: cls, href: url, target: '_blank', rel: 'noopener noreferrer', text });
     a.addEventListener('click', (e) => {
       e.preventDefault();
-      const w = window.open(PLACE_INFO.mapUrl, '_blank');
-      if (w) { try { w.opener = null; } catch { /* 다른 창이면 무시 */ } } else location.href = PLACE_INFO.mapUrl;
+      const w = window.open(url, '_blank');
+      if (w) { try { w.opener = null; } catch { /* 다른 창이면 무시 */ } } else location.href = url;
     });
     return a;
   }
+  const mapLink = (text) => outLink(text, PLACE_INFO.mapUrl);
   function el(tag, props = {}, children = []) {
     const node = document.createElement(tag);
     Object.entries(props).forEach(([k, v]) => {
@@ -304,7 +305,24 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
       const actions = el('div', { class: 'actions' }), all = el('button', { class: 'btn', type: 'button', text: '앨범 처음부터 보기' });
       all.addEventListener('click', () => album.open(0));
       actions.append(all, mapLink('가게 위치 (네이버 지도)'));
-      root.append(head, reviews, el('h3', { class: 'album-title', text: `그날의 앨범 · 사진 ${photos}장${videos ? ` · 영상 ${videos}개` : ''}` }), grid, actions);
+      /* 지난 회동: 1차 고토위 기안문으로 */
+      const past = el('div', { class: 'past-meeting' });
+      past.append(el('span', { class: 'folder', 'aria-hidden': 'true' }), el('div', {}, [el('b', { text: '지난 회동 · 1차 고토위' }), el('span', { text: '2026년 11월 · 업무고충토로 회동' })]), outLink('보러 가기 ↗', FIRST_MEETING.url, 'btn dark'));
+      root.append(head, reviews, el('h3', { class: 'album-title', text: `그날의 앨범 · 사진 ${photos}장${videos ? ` · 영상 ${videos}개` : ''}` }), grid, actions, past);
+    });
+  }
+
+  /* 선착장 결재판: 1차 고토위 기록 */
+  function showFirst() {
+    openModal((root) => {
+      root.append(el('h2', { id: 'modalTitle', text: FIRST_MEETING.title }), el('p', { class: 'sub', text: FIRST_MEETING.sub }));
+      const head = el('div', { class: 'report-head' }), rows = el('div');
+      FIRST_MEETING.rows.forEach(([k, v]) => { const row = el('div', { class: 'info-row' }); row.append(el('b', { text: k }), el('span', { text: v })); rows.append(row); });
+      head.append(rows, el('div', { class: 'stamp', 'aria-hidden': 'true', text: '결재' }));
+      const actions = el('div', { class: 'actions' }), next = el('button', { class: 'btn', type: 'button', text: '2차 결과 보고 보기' });
+      next.addEventListener('click', showReport);
+      actions.append(outLink(FIRST_MEETING.open, FIRST_MEETING.url, 'btn dark'), next);
+      root.append(head, el('p', { class: 'note-small', text: '1차 기안문은 새 창으로 열려요.' }), actions);
     });
   }
 
@@ -323,7 +341,7 @@ export function createModals({ onSent, onLetters, onOpen, onClose }) {
       root.append(actions);
     });
   }
-  return { get open() { return !modal.hidden; }, get viewing() { return album.shown; }, mail: showGuestbook, menu: showMenu, info: showInfo, report: showReport, album: (k = 0) => album.open(k), close: closeModal };
+  return { get open() { return !modal.hidden; }, get viewing() { return album.shown; }, mail: showGuestbook, menu: showMenu, info: showInfo, report: showReport, first: showFirst, album: (k = 0) => album.open(k), close: closeModal };
 }
 
 /* ---------- 앨범 크게 보기: 사진·영상을 한 장씩, 옆으로 밀거나 버튼으로 넘겨요 ---------- */

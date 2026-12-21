@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, MAT, rect, circle, arch, starPts, wob, seeded, textPlane, glowTexture, canvas } from './paper.js';
 import { PAPER } from './config.js';
-import { tape, stitches, button, fishStall, igloo, penguin, sled, nutcracker, candyCane, gingerbread, yarn, craftCorner, spoolSeats, toyTrain, hangings, noticeBoard } from './props.js';
+import { tape, stitches, button, fishStall, igloo, penguin, sled, nutcracker, candyCane, gingerbread, yarn, craftCorner, spoolSeats, toyTrain, hangings, noticeBoard, meetingBinder } from './props.js';
 
 const BULBS = [PAPER.red, PAPER.yellow, PAPER.blue, PAPER.green, PAPER.pink];
 const WINDOW = '#FFE27A';
@@ -23,7 +23,9 @@ export const PLACE = {
   /* 친구들은 말 거는 범위가 다른 물건과 겹치지 않게 떨어져 서 있어요 */
   seola: { x: 6.1, z: 3.5 }, puppy: { x: 14.4, z: 2 }, bird: { x: -6, z: 2.7 }, dock: { x: 0, z: 18 },
   /* 약속 장소 게시판: 비행기에서 내리면 바로 보이게 선착장 왼쪽 물 위에 */
-  board: { x: -2.75, z: 14.4 }
+  board: { x: -2.75, z: 14.4 },
+  /* 1차 고토위 결재판: 게시판 맞은편, 선착장 오른쪽 물 위 */
+  binder: { x: 2.7, z: 13.4 }
 };
 export const TRAIN_R = 3.7;
 export function walkable(x, z) {
@@ -637,6 +639,7 @@ export function buildWorld(scene, { dday, bday = false }) {
   /* 광장 바깥: 놀 거리와 소품 */
   const man = spot(snowman(), P.man, -.2, 1);
   put(noticeBoard(), P.board.x, P.board.z, .24);
+  put(meetingBinder(), P.binder.x, P.binder.z, -.32, 1.3);
   spot(fishStall(), P.stall, -.5, 1.65);
   spot(igloo(), P.igloo, .55, 1.75);
   [[-14, 4.6, PAPER.red, .6, 1], [-14.6, 5.6, PAPER.yellow, .2, .72], [-9.4, 8.9, PAPER.sky, -.5, .85]].forEach(([x, z, c, a, s]) => { put(penguin(c), x, z, a, s); round(x, z, .35 * s); });

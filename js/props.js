@@ -320,3 +320,39 @@ export function noticeBoard() {
   g.traverse((o) => { o.frustumCulled = false; });
   return g;
 }
+
+/* ---------- 1차 고토위 결재판: 물 위 작은 나무 단 위 이젤에 검은 결재판을 세워 뒀어요 (1차 페이지의 가죽 결재판 + 가을 낙엽) ---------- */
+export function meetingBinder() {
+  const k = new Kit(), WOOD = PAPER.bark, LEATHER = '#2B2A30', SILVER = '#D8D3C6';
+  /* 말뚝 네 개와 나무 단, 말뚝 아래 물결 */
+  [[-.62, -.42], [.62, -.42], [-.62, .42], [.62, .42]].forEach(([x, z]) => {
+    k.cyl(.08, .1, 1.5, WOOD, { p: [x, -.6, z], n: 8, bucket: 'kraft' });
+    k.ring(.18, .03, SNOW, { p: [x, -.955, z], r: [HALF, 0, 0], n: 14 });
+  });
+  k.sheet(rect(1.6, 1.15, 0, -.575), PAPER.kraft, { t: .1, p: [0, .12, 0], r: [-HALF, 0, 0], bucket: 'kraft' });
+  [-.38, 0, .38].forEach((z) => k.stick([-.8, .18, z], [.8, .18, z], .012, '#A57A55'));
+  /* 이젤: 앞다리 둘, 뒷다리 하나, 결재판 받침 */
+  k.stick([-.68, .17, .3], [-.62, 1.75, -.06], .04, WOOD).stick([.68, .17, .3], [.62, 1.75, -.06], .04, WOOD).stick([0, .17, -.42], [0, 1.7, -.1], .04, WOOD);
+  k.stick([-.7, .46, .27], [.7, .46, .27], .05, WOOD);
+  /* 단 위 가을 낙엽 두 장 */
+  const leaf = [[0, 0], [.08, .1], [.2, .08], [.13, .2], [.2, .3], [.06, .27], [0, .38], [-.06, .27], [-.2, .3], [-.13, .2], [-.2, .08], [-.08, .1]];
+  k.sheet(leaf, '#E0663A', { t: .02, p: [.5, .19, .3], r: [-HALF, 0, .8] });
+  k.sheet([[0, 0], [.17, .16], [.1, .26], [0, .2], [-.1, .26], [-.17, .16]], '#F2B51C', { t: .02, p: [-.55, .19, .18], r: [-HALF, 0, -.5] });
+  const g = k.build();
+  /* 결재판: 뒤로 살짝 기대 서 있어요. 겉장 위에 은색 줄과 글씨, 아래에 흰 이름표 */
+  const cover = new Kit();
+  cover.sheet(rect(1.12, 1.46), LEATHER, { t: .1, edge: '#F4EFE2' });
+  cover.sheet(rect(.05, 1.46, -.535, 0), '#1C1B20', { t: .12 });
+  [1.13, .87].forEach((y) => cover.sheet(rect(.9, .018, 0, y), SILVER, { t: .02, p: [0, 0, .06], wobble: 0 }));
+  cover.sheet(rect(.92, .44, 0, .14), '#FFFDF6', { t: .02, p: [0, 0, .06] });
+  const book = cover.build();
+  const font = { font: 'Gaegu', weight: 700 };
+  [['결재를 바랍니다', .98, 1, { w: 448, h: 96, size: 72, color: '#F1ECE0' }],
+    ['1차 고토위', .82, .44, { w: 384, h: 96, size: 82, color: INK }],
+    ['2026.11 회동', .6, .25, { w: 384, h: 80, size: 60, color: '#6A6A72' }]
+  ].forEach(([text, w, y, o]) => { const t = textPlane(text, w, { ...o, ...font }); t.position.set(0, y, .08); book.add(t); });
+  book.position.set(0, .48, .2); book.rotation.x = -.2;
+  g.add(book);
+  g.traverse((o) => { o.frustumCulled = false; });
+  return g;
+}

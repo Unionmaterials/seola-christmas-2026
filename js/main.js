@@ -26,7 +26,7 @@ const BEFORE_BDAY = !BDAY && kstToday < BIRTHDAY.date;
 
 /* 종이 위 글자는 글꼴이 준비된 다음에 그려야 해요 */
 async function fontsReady() {
-  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789 설아야 생일 축하해! 결과 보고 생신모임 대성공 냠냠 그날의 앨범 보기 → 연포탕 최고'], ['400 60px Jua', '31 극비']];
+  const jobs = [['400 92px Jua', '설아 31'], ['400 60px "Single Day"', '방명록 MENU? 붕어빵 설아호 염설아 생일파티 고충토로위원회모임 2차 회동'], ['700 60px Gaegu', 'HAPPY BIRTHDAY & MERRY CHRISTMAS 12.16 WED PM 6:30 D-0123456789 설아야 생일 축하해! 결과 보고 생신모임 대성공 냠냠 그날의 앨범 보기 → 연포탕 최고 결재를 바랍니다 1차 고토위 업무고충토로 · 2026.11 회동'], ['400 60px Jua', '31 극비']];
   await Promise.race([Promise.all(jobs.map(([f, t]) => document.fonts.load(f, t).catch(() => null))), wait(4000)]);
 }
 
@@ -550,6 +550,7 @@ async function start() {
     { ...PLACE.mail, h: 2.9, r: 2.1, label: '편지 쓰기', run: () => modals.mail() },
     { ...PLACE.sign, h: 3.7, r: 2.1, label: '모임 기록 보기', run: () => modals.info() },
     { ...PLACE.board, h: 3.6, r: 3, label: '결과 보고 · 앨범', run: () => modals.report() },
+    { ...PLACE.binder, h: 2.6, r: 2.7, label: '1차 고토위 기록', run: () => modals.first() },
     { ...PLACE.fire, h: 3.5, r: 2.7, label: '솥 들여다보기', run: () => modals.menu() },
     { ...PLACE.stall, h: 4, r: 2.8, label: '붕어빵 사기', run: stallAction },
     { ...PLACE.igloo, h: 2.6, r: 2.9, label: '이글루 엿듣기', run: iglooAction },
