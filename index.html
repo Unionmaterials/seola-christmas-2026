@@ -2,6 +2,15 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
+<!-- 한국 날짜로 12월 24일부터는 종이섬이 첫 화면이에요. 종이섬에서 비행기로 온 사람(from=island)과 미리보기 주소는 이 마을에 그대로 남아요 -->
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), test = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && q.get('date');
+  var day = test || new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  if (day < '2026-12-24' || ['from', 'open', 'og', 'bday', 'day', 'lit', 'at'].some(function (k) { return q.has(k); })) return;
+  location.replace('island/' + (test ? '?date=' + test : ''));
+})();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#6E78B6">
 <title>설아의 31번째 생신모임 · 종이마을</title>

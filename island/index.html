@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#6FB9EA">
+<title>종이섬</title>
+<meta name="description" content="친구들과 함께 집을 짓고, 과일을 줍고, 물고기를 낚는 작은 종이섬이에요.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="종이섬">
+<meta property="og:description" content="친구들과 함께 집을 짓고, 과일을 줍고, 물고기를 낚는 작은 종이섬이에요.">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:url" content="https://unionmaterials.github.io/seola-christmas-2026/island/">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Jua&family=Single+Day&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+<link rel="stylesheet" href="css/island.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body class="on-cover island">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="crumple" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency=".016 .024" numOctaves="4" seed="3" result="noise"/>
+      <feDiffuseLighting in="noise" surfaceScale="2" lighting-color="#ffffff" result="light"><feDistantLight azimuth="225" elevation="52"/></feDiffuseLighting>
+      <feComposite in="light" in2="SourceGraphic" operator="arithmetic" k1="1.14" k2="0" k3="0" k4="0" result="lit"/>
+      <feComposite in="lit" in2="SourceAlpha" operator="in"/>
+    </filter>
+  </defs>
+</svg>
+
+<canvas id="view" tabindex="0" aria-label="종이섬. 방향키로 걷고 스페이스 키로 줍거나 말을 걸어요."></canvas>
+<div class="grade" aria-hidden="true"><div class="warm"></div><div class="light"></div><div class="vignette"></div></div>
+
+<!-- 캐릭터 고르기 -->
+<section class="picker" id="picker" hidden>
+  <div class="picker-card">
+    <h1>누가 종이섬에 살까요?</h1>
+    <div class="picks" id="picks"></div>
+  </div>
+</section>
+
+<!-- 섬 화면 -->
+<div class="hud" id="hud">
+  <div class="hud-left">
+    <button class="round-btn off" id="musicBtn" type="button" aria-pressed="false" aria-label="소리 켜기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18 V5 L19 3 V16" fill="none" stroke="#5B4636" stroke-width="2.2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="3" fill="#E8483C"/><circle cx="16.5" cy="16" r="3" fill="#E8483C"/><path class="slash" d="M3 3 L21 21" stroke="#5B4636" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <button class="round-btn" id="skyBtn" type="button" aria-label="낮으로 바꾸기">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="moon" d="M15 3 A9.5 9.5 0 1 0 21 16 A8 8 0 0 1 15 3Z" fill="#FFCF33" stroke="#5B4636" stroke-width="2" stroke-linejoin="round"/><g class="sun"><circle cx="12" cy="12" r="4.6" fill="#F7894A" stroke="#5B4636" stroke-width="2"/><path d="M12 1.5 V4 M12 20 V22.5 M1.5 12 H4 M20 12 H22.5 M4.6 4.6 L6.3 6.3 M17.7 17.7 L19.4 19.4 M19.4 4.6 L17.7 6.3 M6.3 17.7 L4.6 19.4" stroke="#5B4636" stroke-width="2" stroke-linecap="round"/></g></svg>
+    </button>
+    <div class="star-count coin-count" id="coinCount" aria-label="솔방울"><span id="coinText">0</span></div>
+  </div>
+  <nav class="dock" id="dock" aria-label="섬 메뉴">
+    <button class="chip" type="button" data-panel="bag" style="--r:-2deg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 Q8 2.5 12 2.5 Q16 2.5 16 8" fill="none" stroke="#5B4636" stroke-width="2"/><path d="M4 8 H20 L21.5 20 Q21.5 22 19.5 22 H4.5 Q2.5 22 2.5 20Z" fill="#F7B25C"/><rect x="7" y="13" width="10" height="6" rx="1" fill="#FBD08F"/></svg>가방</button>
+    <button class="chip" type="button" id="buildBtn" style="--r:1.5deg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12 L12 4 L21 12Z" fill="#E8685C"/><path d="M5.5 12 H18.5 V21 H5.5Z" fill="#FFF4E2" stroke="#5B4636" stroke-width="1.4"/><path d="M10 21 V15 H14 V21Z" fill="#C97B3F"/><path d="M19 2 V8 M16 5 H22" stroke="#3FAE5A" stroke-width="2.4" stroke-linecap="round"/></svg>꾸미기</button>
+    <button class="chip" type="button" data-panel="craft" style="--r:1deg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 9 L21 16 L17.5 19.5 L10.5 12.5Z" fill="#D9A15E"/><path d="M3 9 L9 3 L15 5 L13 7 L14.5 8.5 L9 14Z" fill="#8FA3C7"/></svg>만들기</button>
+    <button class="chip" type="button" data-panel="book" style="--r:1.5deg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4 Q8 2.5 12 5 Q16 2.5 21 4 V20 Q16 18.5 12 21 Q8 18.5 3 20Z" fill="#4FB38A"/><path d="M12 5 V21" stroke="#FFFDF6" stroke-width="1.6"/></svg>도감</button>
+    <button class="chip" type="button" data-panel="map" style="--r:-1deg"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 5.5 L9 3 L15 5.5 L21.5 3 V18.5 L15 21 L9 18.5 L2.5 21Z" fill="#9BD477"/><path d="M9 3 V18.5 M15 5.5 V21" stroke="#5B4636" stroke-width="1.4"/><circle cx="12" cy="11" r="2.6" fill="#E8483C"/></svg>지도</button>
+    <button class="chip" type="button" data-panel="people" style="--r:1.5deg" aria-label="친구들"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4.2" fill="#6FB7E8"/><path d="M1.5 21 Q2 13.5 9 13.5 Q16 13.5 16.5 21Z" fill="#6FB7E8"/><circle cx="17.5" cy="9.5" r="3.2" fill="#F58FB0"/><path d="M17.8 14.5 Q22.5 15 22.8 21 H18.4 Q18.3 17 16 14.8Z" fill="#F58FB0"/></svg><span id="crowdText">1명</span></button>
+  </nav>
+  <button class="goal" id="goal" type="button" aria-label="할 일"><i>할 일</i><span></span></button>
+  <div class="tip hidden" id="tip"></div>
+  <div class="notes" id="notes" aria-live="polite"></div>
+  <button class="act-btn" id="actBtn" type="button"><span>점프</span></button>
+  <button class="chip chat-btn" id="chatBtn" type="button" aria-expanded="false" aria-controls="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4 H21 V16 H11 L6 21 V16 H3Z" fill="#FFCF33"/><path d="M7 8.5 H17 M7 12 H14" stroke="#5B4636" stroke-width="1.8" stroke-linecap="round"/></svg>말하기</button>
+  <div class="stick" id="stick" aria-hidden="true"><i></i></div>
+</div>
+<!-- 친구들 이름표와 말풍선 -->
+<div class="people" id="people" aria-live="polite"></div>
+<form class="chat" id="chat" hidden>
+  <div class="emotes" id="emotes"></div>
+  <div class="chat-row"><input type="text" id="chatInput" autocomplete="off" enterkeyhint="send" placeholder="친구들에게 한마디" aria-label="친구들에게 한마디"><button class="btn green" type="submit">보내기</button><button class="btn plain" type="button" id="chatClose" aria-label="말하기 닫기">×</button></div>
+</form>
+<!-- 꾸미기: 초록 칸이면 놓을 수 있고 빨간 칸이면 안 돼요 -->
+<section class="build" id="build" aria-label="꾸미기" hidden>
+  <div class="tabs" id="buildTabs"></div>
+  <div class="build-list" id="buildList"></div>
+  <div class="build-foot"><p class="why" id="buildWhy" role="status"></p><div class="btns" id="buildBtns"></div></div>
+</section>
+<div class="shade" id="shade" aria-hidden="true"></div>
+<div class="ask" id="ask" role="alertdialog" aria-labelledby="askText" hidden><span id="askText"></span><div class="btns"><button class="btn green" type="button" id="askYes">좋아!</button><button class="btn plain" type="button" id="askNo">다음에</button></div></div>
+<button class="prompt" id="prompt" type="button" hidden></button>
+<div class="bang" id="bang" aria-hidden="true" hidden>!</div>
+<div class="catch" id="catch" role="status" hidden></div>
+<button class="chip skip-btn" id="skipBtn" type="button" hidden>건너뛰기 ▸</button>
+
+<!-- 말풍선 -->
+<div class="talk" id="talk" role="dialog" aria-live="polite" hidden>
+  <div class="talk-name" id="talkName"></div>
+  <p id="talkText"></p>
+  <div class="talk-choices" id="talkChoices"></div>
+  <span class="talk-next" id="talkNext" aria-hidden="true">▼</span>
+</div>
+
+<!-- 가방 · 상점 · 도감 · 지도 창 -->
+<div class="modal" id="modal" hidden>
+  <div class="letter" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <svg class="bg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><rect x="1" y="1" width="98" height="98" rx="2" fill="#FFFDF6" filter="url(#crumple)"/></svg>
+    <span class="tape" style="left:34px; transform:rotate(-6deg)"></span>
+    <button class="close" type="button" id="modalClose" aria-label="닫기">×</button>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div class="fallback" id="fallback" hidden>
+  <div><h1>종이섬</h1><p class="small">3D 섬을 열지 못했어요. 인터넷 연결을 확인하거나 크롬·사파리 최신 버전에서 다시 열어 주세요.</p></div>
+</div>
+<script>
+  window.showFallback = function () { document.getElementById('fallback').hidden = false; };
+  setTimeout(function () { if (!window.villageReady) window.showFallback(); }, 20000);
+</script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

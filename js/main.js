@@ -1,4 +1,5 @@
 /* 마을 진행: 카메라, 조작, 이벤트 */
+import './uiscale.js';
 import * as THREE from 'three';
 import { PAPER, CAST, LINES, STAR_HINTS, STAR_TOTAL, ATTEND, GAMES, CAKE, BIRTHDAY, BDAY_HINT, VILLAGERS, BDAY_LINES, BDAY_WELCOME } from './config.js';
 import { villagerArt } from './villagers.js';
@@ -10,6 +11,7 @@ import { seaplane } from './props.js';
 import { createAudio } from './audio.js';
 import { setupCover } from './cover.js';
 import { createTalk, createModals, createWishViewer, guestbook, ddayLabel, touchDevice } from './ui.js';
+import { takeOff, followPlane, openCurtain } from './travel.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -31,6 +33,8 @@ async function fontsReady() {
 }
 
 async function start() {
+  /* 종이섬에서 비행기로 돌아온 길이면 종이 막이 열리면서 시작해요 */
+  const fromIsland = params.get('from') === 'island', raise = fromIsland ? openCurtain('생일 마을로 가는 중...') : null;
   await fontsReady();
   const art = await loadCast();
 
@@ -546,7 +550,17 @@ async function start() {
   }
   const everyone = (fn) => [player, ...Object.values(npcs)].forEach((c, i) => setTimeout(() => fn(c), i * 130));
 
+  /* 선착장 비행기: 별도로 만든 종이섬(island/)으로 날아가요 */
+  let leaving = false;
+  const planeAction = () => scene_({ x: 2, z: 16.4 }, async () => {
+    const go = await talk.say('설아호', ['종이섬으로 날아갈까요? 과일도 줍고 낚시도 할 수 있는 섬이에요!'], [['go', '출발!'], ['no', '아직이요']]);
+    if (go !== 'go') return;
+    leaving = true; document.body.classList.add('on-cover'); focusOn = followPlane(plane, 16);
+    await takeOff({ plane, player, tween, audio, bits, text: '종이섬으로 가는 중...', url: `island/?from=village&who=${player.id}` });
+  });
+
   const spots = [
+    { x: 4.75, z: 17.6, h: 3.2, r: 5, label: '비행기 타기', weak: true, run: planeAction },
     { ...PLACE.mail, h: 2.9, r: 2.1, label: '편지 쓰기', run: () => modals.mail() },
     { ...PLACE.sign, h: 3.7, r: 2.1, label: '모임 기록 보기', run: () => modals.info() },
     { ...PLACE.board, h: 3.6, r: 3, label: '결과 보고 · 앨범', run: () => modals.report() },
@@ -684,6 +698,7 @@ async function start() {
     });
   }
   function movePlayer(dt) {
+    if (leaving) return;
     let ix = 0, iz = 0;
     if (march) {
       const dx = march.x - pos.x, dz = march.z - pos.z, d = Math.hypot(dx, dz);
@@ -751,7 +766,7 @@ async function start() {
   function cameraFor(target, z, far) {
     const tall = aspect < .8 ? 1.12 : 1, d = 14.2 * z * tall, x = clamp(target.x, -13.5, 13.5);
     /* 불꽃놀이가 이어지는 동안에는 하늘이 조금 더 보이게 고개를 들어요 */
-    wantLook.set(x, 2.15 + (far ? .7 : focusOn ? -1.1 : clock < showEnd ? 1.5 : 0), target.z - 1);
+    wantLook.set(x, 2.15 + (far ? .7 : focusOn ? -1.1 : clock < showEnd ? 1.5 : 0) + (target.up || 0), target.z - 1);
     wantEye.set(x, 2.1 + 4.5 * z * tall + (z > 1.4 ? (z - 1.4) * 5 : 0), target.z + d);
   }
   function moveCamera(dt) {
@@ -839,6 +854,7 @@ async function start() {
   let flyT = 0, lastYaw = 0, roll = 0, splashed = false, landed = false, propSpeed = 0;
   function dockPlane() { plane.root.position.set(...DOCK); plane.root.rotation.set(0, Math.PI, 0); flyT = 1; }
   function updatePlane(dt) {
+    if (leaving) return;
     const p = plane.root.position;
     if (mode !== 'fly' || landed) {
       propSpeed += (0 - propSpeed) * Math.min(1, dt * 1.2); plane.prop.rotation.z += propSpeed * dt;
@@ -1028,6 +1044,7 @@ async function start() {
     if (params.has('lit')) partyReady();
     cameraFor(pos, 1); eye.copy(wantEye); look.copy(wantLook);
     if (params.has('og')) document.body.classList.add('on-cover');
+    if (raise) { raise(); audio.autoStart(); setTimeout(() => tip('생일 마을에 돌아왔어요!'), 900); }
   } else {
     mode = 'card'; world.pops.forEach((o) => { o.visible = false; }); world.gifts.visible = false;
     plane.root.visible = false; reveal(0); setCard(0);

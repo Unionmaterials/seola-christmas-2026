@@ -42,7 +42,7 @@ const islandPts = (grow) => Array.from({ length: 130 }, (_, i) => {
 
 /* ---------- 집 조각 공통 ---------- */
 /* 용마루가 x축 방향인 몸통. w: 용마루 길이, d: 폭, h: 벽 높이, rh: 지붕 높이 */
-function body(k, { w, d, h, rh, wall, side = wall, roof, roofBucket = 'crayon', over = .35, snow = .5 }) {
+export function body(k, { w, d, h, rh, wall, side = wall, roof, roofBucket = 'crayon', over = .35, snow = .5 }) {
   const t = .14, walls = h > .05;
   const gable = walls ? [[-d / 2, 0], [d / 2, 0], [d / 2, h], [0, h + rh], [-d / 2, h]] : [[-d / 2, 0], [d / 2, 0], [0, rh]];
   if (walls) [1, -1].forEach((q) => k.sheet(rect(w, h), wall, { t, p: [0, 0, q * (d / 2 - t / 2)], bucket: 'crayon' }));
@@ -63,7 +63,7 @@ function body(k, { w, d, h, rh, wall, side = wall, roof, roofBucket = 'crayon', 
     k.pop().pop();
   });
 }
-function windowPane(k, w, h, p, { round = false, bar = '#B8541F', r } = {}) {
+export function windowPane(k, w, h, p, { round = false, bar = '#B8541F', r } = {}) {
   k.push(p, r);
   k.sheet(round ? circle(w / 2 + .09) : rect(w + .18, h + .18, 0, -h / 2 - .09), SNOW, { t: .08 });
   k.sheet(round ? circle(w / 2) : rect(w, h, 0, -h / 2), WINDOW, { t: .1, bucket: 'glow', p: [0, 0, .01] });
@@ -71,14 +71,14 @@ function windowPane(k, w, h, p, { round = false, bar = '#B8541F', r } = {}) {
   if (!round) k.sheet(rect(w + .28, .17, 0, -h / 2 - .14), SNOW, { t: .2, p: [0, 0, .05], bucket: 'snow', wobble: .03 });
   k.pop();
 }
-function wreath(k, r, p, rot) {
+export function wreath(k, r, p, rot) {
   k.push(p, rot);
   k.ring(r, r * .3, PAPER.green, { n: 10 });
   for (let i = 0; i < 5; i++) k.ball(r * .13, PAPER.red, { p: [Math.cos(i * 1.26) * r, Math.sin(i * 1.26) * r, r * .28], n: 6, m: 5 });
   [1, -1].forEach((q) => k.sheet([[0, 0], [.5 * r * q, .35 * r], [.5 * r * q, -.3 * r]], PAPER.red, { t: .05, p: [0, r, r * .3] }));
   k.pop();
 }
-function bulbLine(k, a, b, n, sag) {
+export function bulbLine(k, a, b, n, sag) {
   let prev = null;
   for (let i = 0; i <= n; i++) {
     const q = i / n, p = [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * q);
@@ -186,7 +186,7 @@ export function spriteMaterial(opacity = 1) {
   return new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
 }
 
-function bigTree() {
+export function bigTree() {
   const group = new THREE.Group();
   const k = new Kit();
   groundSnow(k, 3.6, 3.1);
@@ -356,7 +356,7 @@ function cakeTable() {
   });
   return { group: g, flames: [...small, ...digits] };
 }
-function snowman() {
+export function snowman() {
   const k = new Kit();
   groundSnow(k, 1.3, 1.1);
   k.ball(.85, SNOW, { p: [0, .72, 0], n: 18, m: 12, bucket: 'snow' }).ball(.6, SNOW, { p: [0, 1.78, 0], n: 16, m: 12, bucket: 'snow' });
@@ -370,7 +370,7 @@ function snowman() {
 }
 
 /* ---------- 가랜드 문 ---------- */
-function garlandGate(bday) {
+export function garlandGate(bday, lines) {
   const g = new THREE.Group();
   const k = new Kit();
   const X = 5.2;
@@ -382,7 +382,7 @@ function garlandGate(bday) {
   g.add(k.build());
   const colors = [PAPER.red, PAPER.yellow, PAPER.green, PAPER.blue, PAPER.pink, PAPER.orange, SNOW];
   let ci = 0;
-  const rows = [[bday ? 'HAPPY BIRTHDAY' : 'HAPPY BIRTHDAY &', 6.35, .85], [bday ? '설아야 생일 축하해!' : 'MERRY CHRISTMAS', 5.15, .75]].map(([text, y, sag]) => {
+  const rows = (lines || [[bday ? 'HAPPY BIRTHDAY' : 'HAPPY BIRTHDAY &', 6.35, .85], [bday ? '설아야 생일 축하해!' : 'MERRY CHRISTMAS', 5.15, .75]]).map(([text, y, sag]) => {
     const row = new THREE.Group(), kit = new Kit();
     const at = (t) => [-X + X * 2 * t, -sag * 4 * t * (1 - t), 0];
     for (let i = 0; i < 24; i++) kit.stick(at(i / 24), at((i + 1) / 24), .035, i % 2 ? SNOW : PAPER.red, { n: 5 });
@@ -525,7 +525,7 @@ function sleighTexture() {
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-function sky() {
+export function sky() {
   const uniforms = { top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, low: { value: new THREE.Color() }, shift: { value: 0 }, slide: { value: 0 }, aspect: { value: 1.6 } };
   const dome = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms, depthWrite: false, depthTest: false, fog: false,

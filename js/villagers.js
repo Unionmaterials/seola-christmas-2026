@@ -123,8 +123,53 @@ const KINDS = {
         face(g, 200, 304, 36, 'o');
       }
     };
+  },
+  /* 아래 넷은 종이섬에서 건물을 지키는 친구들이에요 */
+  squirrel: () => {
+    const tail = blob(322, 250, 58, 108, 3, .28, .05), ears = [poly([[112, 214], [118, 132], [178, 184]]), poly([[288, 214], [282, 132], [222, 184]])];
+    return {
+      parts: [{ path: tail, fill: '#C9855A' }, ...legs('#D99A6C'), ...ears.map((path) => ({ path, fill: '#D99A6C' })), { path: blob(200, 308, 124, 134, 5), fill: '#D99A6C' }],
+      top: [],
+      marks(g) {
+        line(g, [[318, 330], [346, 262], [326, 196], [304, 214], [318, 240]], 6, '#A86A44');
+        g.fillStyle = '#F7E4C8'; g.fill(blob(200, 356, 74, 74, 2)); g.fill(blob(158, 300, 48, 44, 3)); g.fill(blob(242, 300, 48, 44, 4));
+        g.fillStyle = '#F7A9BE'; g.fill(poly([[126, 196], [128, 154], [158, 182]])); g.fill(poly([[274, 196], [272, 154], [242, 182]]));
+        [-20, 0, 20].forEach((dx) => line(g, [[200 + dx, 180], [200 + dx * .9, 214]], 9, '#A86A44'));
+        face(g, 200, 294, 44, 'w'); g.fillStyle = INK; g.fill(blob(200, 308, 9, 7, 1));
+        /* 사무소 나비넥타이와 도장 */
+        fillInk(g, poly([[200, 398], [160, 380], [160, 418]]), PAPER.red, 5); fillInk(g, poly([[200, 398], [240, 380], [240, 418]]), PAPER.red, 5); fillInk(g, blob(200, 398, 11, 11, 1), PAPER.yellow, 5);
+      }
+    };
+  },
+  turtle: () => shellFriend('#9CCB7A', '#B98A55', '#D9AC73', true),
+  turtle2: () => shellFriend('#7CC4C0', '#3D7FB8', '#6FB7E8', false),
+  hedgehog: () => {
+    const spikes = []; for (let i = 0; i < 17; i++) { const a = Math.PI * (.88 + i / 16 * 1.24), c = Math.cos(a), s = Math.sin(a), n = 15; spikes.push({ path: poly([[200 + c * 118 - s * n, 306 + s * 120 + c * n], [200 + c * 160, 306 + s * 164], [200 + c * 118 + s * n, 306 + s * 120 - c * n]]), fill: '#8C6A55' }); }
+    return {
+      parts: [...legs('#F0D3B0'), ...spikes, { path: blob(200, 306, 128, 134, 3), fill: '#8C6A55' }],
+      top: [],
+      marks(g) {
+        [[-70, 210], [-26, 192], [26, 192], [70, 210], [-48, 230], [0, 222], [48, 230]].forEach(([dx, y]) => line(g, [[200 + dx - 8, y + 8], [200 + dx, y - 10], [200 + dx + 8, y + 8]], 5, '#6B4F3E'));
+        fillInk(g, blob(200, 336, 96, 98, 6), '#F7E1C4', 5); face(g, 200, 312, 42, 'v'); g.fillStyle = INK; g.fill(blob(200, 326, 13, 10, 1));
+        /* 찻집 앞치마 */
+        fillInk(g, poly([[146, 382], [254, 382], [262, 430], [138, 430]]), '#4FB38A', 5); fillInk(g, blob(200, 406, 13, 12, 2), '#FFFDF6', 4);
+      }
+    };
   }
 };
+function shellFriend(skin, shell, light, old) {
+  return {
+    parts: [blob(104, 414, 34, 20, 2), blob(296, 414, 34, 20, 4)].map((path) => ({ path, fill: skin })).concat([{ path: blob(200, 338, 138, 104, 3), fill: shell }, { path: blob(200, 254, 96, 92, 6), fill: skin }]),
+    top: [],
+    marks(g) {
+      fillInk(g, blob(200, 372, 88, 60, 5), '#F7E9C4', 5); line(g, [[126, 356], [274, 356]], 4, '#D9C08C'); line(g, [[118, 384], [282, 384]], 4, '#D9C08C'); line(g, [[134, 410], [266, 410]], 4, '#D9C08C');
+      [[-104, 330], [104, 330], [-112, 366], [112, 366]].forEach(([dx, y], i) => { g.fillStyle = light; g.fill(blob(200 + dx, y, 13, 13, i)); });
+      face(g, 200, 246, 40, 'v');
+      if (old) { /* 관장님 안경과 눈썹 */ [-1, 1].forEach((s) => { g.strokeStyle = INK; g.lineWidth = 5; g.stroke(blob(200 + s * 40, 246, 27, 27, s + 2)); line(g, [[200 + s * 24, 206], [200 + s * 44, 198], [200 + s * 64, 208]], 9, '#FFFDF6'); }); line(g, [[187, 246], [213, 246]], 5); }
+      else { fillInk(g, poly([[128, 196], [272, 196], [262, 164], [138, 164]]), '#FFFDF6', 6); fillInk(g, poly([[118, 206], [282, 206], [272, 190], [128, 190]]), '#2F6FB0', 5); fillInk(g, blob(200, 180, 11, 10, 2), PAPER.yellow, 4); }
+    }
+  };
+}
 
 function paint(spec) {
   return canvas(W, H, (g) => {
@@ -144,10 +189,12 @@ function paint(spec) {
 }
 
 /* Sticker가 쓰는 앞면·뒷면 텍스처 */
-export function villagerArt(ids) {
+export function villagerArt(ids, { hats = true } = {}) {
   const art = {};
   ids.forEach((id) => {
-    const front = paint(KINDS[id]());
+    const spec = KINDS[id]();
+    if (!hats) spec.top = [];      /* 고깔모자는 생일 마을에서만 써요 */
+    const front = paint(spec);
     const back = canvas(W, H, (g) => { g.drawImage(front, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = PAPER.kraft; g.fillRect(0, 0, W, H); });
     const tex = (src) => { const t = new THREE.CanvasTexture(src); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
     art[id] = { front: tex(front), back: tex(back), ratio: W / H, src: front };

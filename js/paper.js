@@ -4,6 +4,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ---------- 굴러가는 듯한 둥근 땅: 카메라에서 멀어질수록 아래로 휘어요 ---------- */
 export const BEND = { k: 0.0042, start: 14 };
+/* 캐릭터를 가리는 물건은 그 둘레만 점점이 비쳐요. x, y: 화면 자리(픽셀) · z: 캐릭터 발밑까지의 거리 · w: 비치는 반지름(0이면 끔) */
+export const SEE = new THREE.Vector4(0, 0, 0, 0);
+THREE.Material.prototype.onBeforeCompile = function (shader) { shader.uniforms.seeAt = { value: SEE }; };
 (function installBend() {
   const plain = THREE.ShaderChunk.project_vertex;
   /* 그림자를 그릴 때는 휘지 않은 원래 자리를 써요 */
@@ -30,8 +33,15 @@ export const BEND = { k: 0.0042, start: 14 };
     gl_Position = projectionMatrix * mvPosition;`;
   /* 카메라 바로 앞을 가리는 키 큰 물건은 점점이 투명해져요 (땅은 그대로) */
   THREE.ShaderChunk.fog_pars_vertex = `varying float vFadeY;\n${THREE.ShaderChunk.fog_pars_vertex}`;
-  THREE.ShaderChunk.fog_pars_fragment = `varying float vFadeY;\n${THREE.ShaderChunk.fog_pars_fragment}`;
+  THREE.ShaderChunk.fog_pars_fragment = `varying float vFadeY;\nuniform vec4 seeAt;\n${THREE.ShaderChunk.fog_pars_fragment}`;
   THREE.ShaderChunk.fog_fragment = `
+    #if ! defined( NO_BEND ) && ! defined( NO_FADE )
+      /* 높이만큼 되돌려서 바닥 기준 거리로 견줘요 (뒤에 있는 키 큰 나무는 그대로) */
+      if ( seeAt.w > 0.0 && vFadeY > 0.3 && 1.0 / gl_FragCoord.w + vFadeY * viewMatrix[ 1 ].z < seeAt.z ) {
+        float seeQ = 0.86 * ( 1.0 - smoothstep( 0.55, 1.0, length( ( gl_FragCoord.xy - seeAt.xy ) * vec2( 1.15, 0.9 ) ) / seeAt.w ) );
+        if ( fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ) < seeQ ) discard;
+      }
+    #endif
     #if ! defined( NO_BEND ) && ! defined( NO_FADE ) && defined( USE_FOG )
       /* 안개 시작 거리가 카메라 거리에 맞춰 바뀌어서, 그 비율로 '너무 가까움'을 정해요 */
       float nearFade = smoothstep( fogNear * 0.327, fogNear * 0.367, 1.0 / gl_FragCoord.w );

@@ -1,8 +1,10 @@
 :root {
   --cocoa: #5B4636; --cocoa-soft: #8A7262; --paper: #FFFDF6; --kraft: #D3A56C; --kraft-deep: #C9965D;
   --red: #E8483C; --green: #3FAE5A; --yellow: #FFCF33; --blue: #3D8FD6;
-  --safe-t: max(10px, env(safe-area-inset-top)); --safe-b: max(14px, env(safe-area-inset-bottom));
-  --safe-l: max(12px, env(safe-area-inset-left)); --safe-r: max(12px, env(safe-area-inset-right));
+  --ui: 1; --ui2: 1;
+  /* 줄어든 버튼(zoom) 안에서는 길이도 같이 줄어서, 노치 여백은 그만큼 나눠 둬요 */
+  --safe-t: max(10px, env(safe-area-inset-top) / var(--ui)); --safe-b: max(14px, env(safe-area-inset-bottom) / var(--ui));
+  --safe-l: max(12px, env(safe-area-inset-left) / var(--ui)); --safe-r: max(12px, env(safe-area-inset-right) / var(--ui));
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -334,3 +336,24 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--blue); outline-
   .past-meeting { flex-wrap: wrap; }
   .past-meeting .btn { width: 100%; justify-content: center; }
 }
+
+/* ---------- 섬 사이를 오갈 때 닫히는 종이 막 ---------- */
+.curtain { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }
+.curtain.shut { pointer-events: auto; }
+.curtain i { position: absolute; top: -5%; width: 56%; height: 110%; background: #FFFDF6; transition: transform .8s cubic-bezier(.6, 0, .3, 1); }
+.curtain i:first-child { left: -4%; transform: translateX(-106%) rotate(-3deg); box-shadow: 10px 0 0 #D3A56C, 20px 0 30px rgba(20,16,50,.25); }
+.curtain i:nth-child(2) { right: -4%; transform: translateX(106%) rotate(-3deg); box-shadow: -10px 0 0 #D3A56C, -20px 0 30px rgba(20,16,50,.25); }
+.curtain.shut i { transform: none; box-shadow: none; }
+.curtain.now i { transition: none; }
+.curtain b { position: absolute; left: 0; right: 0; top: 46%; text-align: center; font: 400 clamp(26px, 6vw, 38px)/1.2 "Single Day"; color: var(--cocoa); opacity: 0; transition: opacity .3s; }
+.curtain.shut b { opacity: 1; transition-delay: .4s; } .curtain.now b { transition: none; }
+@media (prefers-reduced-motion: reduce) { .curtain i { transition-duration: .1s; } }
+
+/* ---------- 휴대폰에서는 화면을 덜 가리게 저절로 작아져요 (js/uiscale.js) ---------- */
+.hud-left, .dock, .hud > .tip, .act-btn, .skip-btn { zoom: var(--ui); }
+.talk, .letter { zoom: var(--ui2); }
+.talk { width: min(680px, calc((100vw - 24px) / var(--ui2))); }
+.letter { width: min(560px, calc(94vw / var(--ui2))); max-height: calc((var(--vv-h, 100vh) - 20px) / var(--ui2)); }
+.prompt { font-size: calc(20px * var(--ui2)); padding: .22em .75em .32em; }
+/* 버튼이 작아져도 손가락이 닿는 자리는 넉넉하게 */
+.dock .chip, .hud-left .round-btn { position: relative; } .dock .chip::before, .hud-left .round-btn::before { content: ""; position: absolute; inset: -7px -4px; }

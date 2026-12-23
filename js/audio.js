@@ -2,20 +2,22 @@
 const PREF = 'seola-music';
 const BEAT = .56;
 /* We Wish You a Merry Christmas → Happy Birthday to You (둘 다 저작권 만료곡) */
-const CAROL = 'D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:3 R:2';
+export const CAROL = 'D4:1 G4:1 G4:.5 A4:.5 G4:.5 F#4:.5 E4:1 E4:1 E4:1 A4:1 A4:.5 B4:.5 A4:.5 G4:.5 F#4:1 D4:1 D4:1 B4:1 B4:.5 C5:.5 B4:.5 A4:.5 G4:1 E4:1 D4:.5 D4:.5 E4:1 A4:1 F#4:1 G4:3 R:2';
 const BIRTHDAY = 'D4:.75 D4:.25 E4:1 D4:1 G4:1 F#4:2 D4:.75 D4:.25 E4:1 D4:1 A4:1 G4:2 D4:.75 D4:.25 D5:1 B4:1 G4:1 F#4:1 E4:1 C5:.75 C5:.25 B4:1 G4:1 A4:1 G4:3 R:4';
 function frequency(name) {
   const m = /^([A-G])(#?)(\d)$/.exec(name);
   if (!m) return 0;
   return 440 * Math.pow(2, (12 * (Number(m[3]) + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0) - 69) / 12);
 }
-const parse = (text) => text.split(' ').map((token) => { const [n, b] = token.split(':'); return { freq: frequency(n), beats: Number(b) }; });
-const carol = parse(CAROL), TUNE = [...carol, ...parse(BIRTHDAY)];
+/* 음을 +로 이으면 함께 울려요 (예: E4+C3:1) */
+const parse = (text) => text.trim().split(/\s+/).map((token) => { const [n, b] = token.split(':'); return { freqs: n.split('+').map(frequency).filter(Boolean), beats: Number(b) }; });
+const carol = parse(CAROL), VILLAGE_TUNE = [...carol, ...parse(BIRTHDAY)];
 
 const readPref = () => { try { return localStorage.getItem(PREF); } catch { return null; } };
 const writePref = (v) => { try { localStorage.setItem(PREF, v); } catch { /* 저장이 막힌 브라우저 */ } };
 
-export function createAudio(onChange) {
+export function createAudio(onChange, tune) {
+  const TUNE = tune ? parse(tune) : VILLAGE_TUNE;
   let engine = null, ctx = null, musicOut, fxOut, noise, timer = 0, index = 0, nextAt = 0, on = false;
   function setup() {
     if (ctx) return true;
@@ -49,7 +51,7 @@ export function createAudio(onChange) {
   function schedule() {
     while (nextAt < ctx.currentTime + .35) {
       const n = TUNE[index];
-      if (n.freq) chime(n.freq, nextAt);
+      n.freqs.forEach((f) => chime(f, nextAt));
       nextAt += n.beats * BEAT;
       index = (index + 1) % TUNE.length;
     }
@@ -88,6 +90,11 @@ export function createAudio(onChange) {
     }),
     planeStop() { if (engine) { try { engine.o.stop(); engine.l.stop(); } catch { /* 이미 멈춤 */ } engine = null; } },
     splash: fx((t) => { hiss(1300, .5, .9, t, .4); hiss(2600, .3, .6, t + .08, .5); }),
+    /* 종이섬: 동전, 낚시찌, 입질, 바위 두드리기 */
+    coin: fx((t) => [1319, 1760].forEach((f, i) => tone(fxOut, f, t + i * .07, .2, .28, 'triangle'))),
+    nibble: fx((t) => tone(fxOut, 520, t, .16, .09, 'sine', .7)),
+    bite: fx((t) => { hiss(1500, .5, .4, t, .5); tone(fxOut, 880, t, .3, .16, 'square', 1.5); }),
+    knock: fx((t) => { tone(fxOut, 210, t, .4, .12, 'triangle', .6); hiss(2600, .25, .07, t, 1); }),
     boom: fx((t) => { tone(fxOut, 150, t, .5, .5, 'sine', .35); hiss(1800, .3, .8, t + .03, .4); }),
     fanfare: fx((t) => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(fxOut, f, t + i * .13, .32, .55, 'triangle')))
   };
